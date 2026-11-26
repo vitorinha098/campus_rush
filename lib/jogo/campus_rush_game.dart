@@ -4,8 +4,14 @@ import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import '../modelos/configuracao_jogo_modelo.dart';
 import 'package:flutter/services.dart';
+import 'package:flame/collisions.dart';
+import 'audio_jogo.dart';
+import 'componentes/colecionavel.dart';
+import 'componentes/gerador_aleatorio.dart';
+import 'componentes/obstaculo.dart';
 
-class CampusRushGame extends FlameGame with TapCallbacks, KeyboardEvents {
+class CampusRushGame extends FlameGame
+    with TapCallbacks, KeyboardEvents, HasCollisionDetection {
   final ConfiguracaoJogoModelo config;
   final void Function(int pontuacaoFinal, int faseAlcancada) aoTerminarJogo;
 
@@ -42,6 +48,10 @@ class CampusRushGame extends FlameGame with TapCallbacks, KeyboardEvents {
     _jogadorSkin = _EstudanteSkinComponent();
     _atualizarPosicaoJogador();
     add(_jogadorSkin);
+
+    // 3. Elemento 3: obstáculos e créditos gerados aleatoriamente + sons
+    add(GeradorAleatorio.criar(this));
+    await AudioJogo.precarregar();
   }
 
   @override
@@ -170,6 +180,8 @@ class CampusRushGame extends FlameGame with TapCallbacks, KeyboardEvents {
     _acumuladorTempo = 0.0;
     _faixaAtual = 1;
     jogoTerminado = false;
+    // Elemento 3: limpar os obstáculos e créditos da partida anterior
+    removeAll(children.where((c) => c is Obstaculo || c is Colecionavel).toList());
     _atualizarPosicaoJogador();
     resumeEngine();
   }
@@ -255,9 +267,31 @@ class _CenarioCampusComponent extends PositionComponent {
 }
 
 /// Skin visual de estudante universitário visto de cima/costas (mochila, casaco, cabeça)
-class _EstudanteSkinComponent extends PositionComponent {
+class _EstudanteSkinComponent extends PositionComponent
+    with CollisionCallbacks, HasGameReference<CampusRushGame> {
   _EstudanteSkinComponent()
-      : super(size: Vector2(54, 72), anchor: Anchor.center);
+      : super(size: Vector2(54, 72), anchor: Anchor.center, priority: 10);
+
+  // Elemento 3: hitbox e colisões (como o Jogador da Aula 8)
+  @override
+  Future<void> onLoad() async {
+    add(RectangleHitbox());
+  }
+
+  @override
+  void onCollisionStart(Set<Vector2> intersectionPoints, PositionComponent other) {
+    super.onCollisionStart(intersectionPoints, other);
+    if (other is Obstaculo) {
+      other.removeFromParent();
+      AudioJogo.tocar('colisao.wav');
+      game.registarDano();
+      if (game.jogoTerminado) AudioJogo.tocar('game_over.wav');
+    } else if (other is Colecionavel) {
+      other.removeFromParent();
+      AudioJogo.tocar('credito.wav');
+      game.adicionarCreditos(other.valor);
+    }
+  }
 
   @override
   void render(Canvas canvas) {

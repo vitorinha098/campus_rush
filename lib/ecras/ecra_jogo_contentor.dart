@@ -6,6 +6,7 @@ import '../jogo/campus_rush_game.dart';
 import '../jogo/overlays/fim_de_jogo_overlay.dart';
 import '../jogo/overlays/pausa_overlay.dart';
 import '../modelos/configuracao_jogo_modelo.dart';
+import '../servicos/config_servico.dart';
 import '../servicos/notificacoes_servico.dart';
 import '../servicos/pontuacao_servico.dart';
 
@@ -19,16 +20,27 @@ class EcraJogoContentor extends StatefulWidget {
 class _EcraJogoContentorState extends State<EcraJogoContentor> {
   final PontuacaoServico _pontuacaoServico = PontuacaoServico();
   final NotificacoesServico _notificacoesServico = NotificacoesServico();
-  late CampusRushGame _game;
+  final ConfigServico _configServico = ConfigServico();
+  CampusRushGame? _game;
   bool _novoRecorde = false;
 
   @override
   void initState() {
     super.initState();
-    _game = CampusRushGame(
-      config: ConfiguracaoJogoModelo(initialLives: 3, baseSpeed: 200.0, spawnRate: 1.2),
-      aoTerminarJogo: _processarFimDeJogo,
-    );
+    _carregarConfigECriarJogo();
+  }
+
+  /// Elemento 3: lê game_config/current no arranque (com valores por defeito
+  /// se não houver rede ou o documento não existir).
+  Future<void> _carregarConfigECriarJogo() async {
+    final ConfiguracaoJogoModelo config = await _configServico.lerConfiguracao();
+    if (!mounted) return;
+    setState(() {
+      _game = CampusRushGame(
+        config: config,
+        aoTerminarJogo: _processarFimDeJogo,
+      );
+    });
   }
 
   Future<void> _processarFimDeJogo(int pontuacaoFinal, int faseAlcancada) async {
@@ -56,11 +68,17 @@ class _EcraJogoContentorState extends State<EcraJogoContentor> {
 
   @override
   Widget build(BuildContext context) {
+    final game = _game;
+    if (game == null) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
     return Scaffold(
       body: Stack(
         children: [
           GameWidget<CampusRushGame>(
-            game: _game,
+            game: game,
             overlayBuilderMap: {
               'PausaOverlay': (context, game) => PausaOverlay(game: game),
               'GameOverOverlay': (context, game) => FimDeJogoOverlay(
@@ -69,22 +87,17 @@ class _EcraJogoContentorState extends State<EcraJogoContentor> {
               ),
             },
           ),
-          // Barra superior temporária para testar pausa e simular dano
+          // Botão de pausa (as colisões reais são tratadas pelos Obstáculos)
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                mainAxisAlignment: MainAxisAlignment.start,
                 children: [
                   IconButton.filled(
-                    onPressed: () => _game.pausarJogo(),
+                    onPressed: () => game.pausarJogo(),
                     icon: const Icon(Icons.pause),
                     tooltip: 'Pausar',
-                  ),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
-                    onPressed: () => _game.registarDano(),
-                    child: const Text('Simular Colisão (-1 Vida)', style: TextStyle(color: Colors.white)),
                   ),
                 ],
               ),

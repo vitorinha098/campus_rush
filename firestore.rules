@@ -1,0 +1,84 @@
+rules_version = '2';
+
+// Campus Rush — Firestore Security Rules (Elemento 3)
+// Publicar com:  firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function autenticado() {
+      return request.auth != null;
+    }
+
+    function dadosUtilizador() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function eAdmin() {
+      return autenticado()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && dadosUtilizador().role == 'admin'
+        && dadosUtilizador().isBlocked != true;
+    }
+
+    function naoBloqueado() {
+      return autenticado() && dadosUtilizador().isBlocked != true;
+    }
+
+    // ---------- Utilizadores ----------
+    match /users/{uid} {
+      // Qualquer utilizador autenticado pode ler perfis (leaderboard / avatar)
+      allow read: if autenticado();
+
+      // Registo: só cria o próprio documento, sempre como 'player' e desbloqueado
+      allow create: if autenticado()
+        && request.auth.uid == uid
+        && request.resource.data.role == 'player'
+        && request.resource.data.isBlocked == false;
+
+      // O próprio pode editar o perfil, mas NUNCA o role nem o bloqueio
+      allow update: if autenticado()
+        && request.auth.uid == uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isBlocked']);
+
+      // Admin só pode alterar o campo isBlocked de outras contas (não admins)
+      allow update: if eAdmin()
+        && request.auth.uid != uid
+        && resource.data.role != 'admin'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isBlocked']);
+
+      allow delete: if false;
+    }
+
+    // ---------- Pontuações ----------
+    match /scores/{scoreId} {
+      allow read: if autenticado();
+
+      // Só jogadores não bloqueados gravam, e apenas em seu nome
+      allow create: if naoBloqueado()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.score is int
+        && request.resource.data.score >= 0;
+
+      allow update: if false;          // pontuações são imutáveis
+      allow delete: if eAdmin();       // "apagar recordes" no painel admin
+    }
+
+    // ---------- Configuração do jogo ----------
+    match /game_config/{docId} {
+      allow read: if autenticado();
+      allow write: if eAdmin()
+        && request.resource.data.initialLives is int
+        && request.resource.data.initialLives >= 1
+        && request.resource.data.initialLives <= 10
+        && request.resource.data.baseSpeed >= 100
+        && request.resource.data.baseSpeed <= 600
+        && request.resource.data.spawnRate >= 0.4
+        && request.resource.data.spawnRate <= 3.0;
+    }
+
+    // Tudo o resto fechado
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
