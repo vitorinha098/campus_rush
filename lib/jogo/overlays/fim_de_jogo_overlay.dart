@@ -76,6 +76,29 @@ class FimDeJogoOverlay extends StatelessWidget {
                     'Fase alcançada: ${game.faseAtual} (${_nomeFase(game.faseAtual)})',
                     style: const TextStyle(color: Colors.white70),
                   ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.monetization_on, color: Colors.amber, size: 20),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Moedas ECTS: +${game.moedasApanhadas}',
+                          style: const TextStyle(
+                            color: Colors.amber,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 24),
                   SizedBox(
                     width: double.infinity,

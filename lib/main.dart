@@ -10,8 +10,13 @@ void main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  await NotificacoesServico().inicializar();
-  
+  try {
+    await NotificacoesServico().inicializar();
+  } catch (e) {
+    // Sem rede ou plataforma sem FCM: a app tem de abrir na mesma (RC9)
+    debugPrint('Notificações indisponíveis: $e');
+  }
+
   runApp(const CampusRushApp());
 }
 
@@ -24,6 +29,7 @@ class CampusRushApp extends StatelessWidget {
       title: 'Campus Rush',
       debugShowCheckedModeBanner: false,
       routerConfig: appRouter,
+      scaffoldMessengerKey: scaffoldMessengerKey,
       theme: ThemeData.dark(useMaterial3: true),
     );
   }

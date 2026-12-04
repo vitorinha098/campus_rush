@@ -1,0 +1,13 @@
+{
+  "name": "campus-rush-servidor-notificacoes",
+  "version": "1.0.0",
+  "description": "Envia as notificações push do Campus Rush (FCM) a partir de pedidos no Firestore",
+  "main": "index.js",
+  "private": true,
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1"
+  }
+}

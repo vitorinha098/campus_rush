@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'ecras/cra_leaderboard.dart';
+import 'ecras/ecra_leaderboard.dart';
 import 'ecras/ecra_perfil.dart';
 import 'ecras/ecra_jogo_contentor.dart';
 

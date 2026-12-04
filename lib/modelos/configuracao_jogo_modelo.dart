@@ -17,7 +17,8 @@ class ConfiguracaoJogoModelo {
 
   factory ConfiguracaoJogoModelo.fromMap(Map<String, dynamic> map) {
     return ConfiguracaoJogoModelo(
-      initialLives: map['initialLives'] ?? 3,
+      // 'as num' aceita tanto 3 como 3.0 (o admin pode gravar qualquer um)
+      initialLives: (map['initialLives'] as num?)?.toInt() ?? 3,
       baseSpeed: (map['baseSpeed'] as num?)?.toDouble() ?? 200.0,
       spawnRate: (map['spawnRate'] as num?)?.toDouble() ?? 1.2,
     );

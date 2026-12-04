@@ -75,6 +75,11 @@ void main() {
       expect(game.vidas, 1);
       expect(game.jogoTerminado, isFalse);
 
+      // Passa o tempo de invencibilidade (1.2 s) antes da segunda colisão
+      expect(game.invencivel, isTrue);
+      game.atualizarInvencibilidade(1.3);
+      expect(game.invencivel, isFalse);
+
       // Segunda colisão: 0 vidas -> Game Over
       game.registarDano();
       expect(game.vidas, 0);

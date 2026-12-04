@@ -1,0 +1,93 @@
+rules_version = '2';
+
+// Regras de segurança do Campus Rush (RC3: permissões aplicadas no servidor).
+// Publicar: Firebase Console → Firestore Database → Regras → colar → Publicar
+// (ou `firebase deploy --only firestore:rules` com a Firebase CLI).
+//
+// O servidor de notificações usa o Admin SDK, que ignora estas regras.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Funções auxiliares ----------
+    function autenticado() {
+      return request.auth != null;
+    }
+
+    function perfil() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return autenticado() && perfil().role == 'admin';
+    }
+
+    // Contas bloqueadas pelo admin (RC4) deixam de poder jogar/escrever
+    function ativo() {
+      return autenticado() && perfil().get('isBlocked', false) == false;
+    }
+
+    // Impede pontuações forjadas: só a própria, valores dentro de limites
+    function pontuacaoValida(d) {
+      return d.userId == request.auth.uid
+        && d.score is int && d.score >= 0 && d.score <= 100000
+        && d.levelReached is int && d.levelReached >= 1 && d.levelReached <= 3;
+    }
+
+    // ---------- Utilizadores ----------
+    match /users/{uid} {
+      allow read: if autenticado();
+      // No registo, ninguém se pode criar como admin nem já desbloqueado à força
+      allow create: if autenticado() && request.auth.uid == uid
+        && request.resource.data.role == 'player'
+        && request.resource.data.get('isBlocked', false) == false;
+      // O próprio pode editar o perfil, mas NUNCA o role nem o isBlocked
+      allow update: if (autenticado() && request.auth.uid == uid
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isBlocked']))
+        || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Histórico de partidas ----------
+    match /scores/{id} {
+      allow read: if autenticado();
+      allow create: if ativo() && pontuacaoValida(request.resource.data);
+      allow update: if false;
+      allow delete: if isAdmin(); // B8: remover pontuações suspeitas
+    }
+
+    // ---------- Leaderboard (melhor pontuação por jogador) ----------
+    match /leaderboard/{uid} {
+      allow read: if autenticado();
+      // Só a própria entrada, e só se for MAIOR que o recorde anterior
+      allow create: if ativo() && request.auth.uid == uid
+        && pontuacaoValida(request.resource.data);
+      allow update: if ativo() && request.auth.uid == uid
+        && pontuacaoValida(request.resource.data)
+        && request.resource.data.score > resource.data.score;
+      allow delete: if isAdmin(); // B8: remover pontuações suspeitas
+    }
+
+    // ---------- Parâmetros do jogo (B8) ----------
+    match /config/{doc} {
+      allow read: if autenticado();
+      allow write: if isAdmin();
+    }
+
+    // ---------- Pedidos de notificação (RC6 / B9) ----------
+    match /pedidos_notificacao/{id} {
+      // Admin: envia para todos (broadcast) ou para um grupo (por role)
+      // Jogador: só o pedido automático "foste ultrapassado", em nome próprio
+      allow create: if (isAdmin() && request.resource.data.tipo in ['broadcast', 'grupo'])
+        || (ativo()
+            && request.resource.data.tipo == 'recorde_ultrapassado'
+            && request.resource.data.criadoPor == request.auth.uid
+            && request.resource.data.estado == 'pendente');
+      allow read, update, delete: if isAdmin();
+    }
+
+    // ---------- Elemento 3: "O Meu Campus" ----------
+    // TODO (Elemento 3): acrescentar aqui as regras das coleções dos edifícios
+    // e do saldo de moedas ECTS. Tudo o que não tiver regra fica BLOQUEADO.
+  }
+}

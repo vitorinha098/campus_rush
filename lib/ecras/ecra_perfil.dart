@@ -41,7 +41,9 @@ class _EcraPerfilState extends State<EcraPerfil> {
         await FirebaseFirestore.instance
             .collection('users')
             .doc(_user!.uid)
-            .update({'photoUrl': base64String});
+            // Sem Firebase Storage (plano Spark): a imagem já vem reduzida a
+            // 300x300 pelo image_picker e fica em base64 (~30 KB) no documento.
+            .set({'photoUrl': base64String}, SetOptions(merge: true));
       }
 
       if (mounted) {
@@ -58,6 +60,61 @@ class _EcraPerfilState extends State<EcraPerfil> {
         setState(() => _aAtualizarFoto = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Erro ao selecionar imagem: $e')),
+        );
+      }
+    }
+  }
+
+  /// Diálogo para editar o nome de utilizador, com validação (RC9).
+  Future<void> _editarNome(String nomeAtual) async {
+    final controlador = TextEditingController(text: nomeAtual);
+    final formKey = GlobalKey<FormState>();
+
+    final novoNome = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Editar nome'),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: controlador,
+            autofocus: true,
+            maxLength: 20,
+            decoration: const InputDecoration(labelText: 'Nome de utilizador'),
+            validator: validarNomeUtilizador,
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.pop(ctx, controlador.text.trim());
+              }
+            },
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+    controlador.dispose();
+
+    if (novoNome == null || novoNome == nomeAtual || _user == null) return;
+
+    try {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(_user!.uid)
+          .set({'username': novoNome}, SetOptions(merge: true));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Nome atualizado!')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível guardar. Verifica a ligação.')),
         );
       }
     }
@@ -113,7 +170,7 @@ class _EcraPerfilState extends State<EcraPerfil> {
             builder: (context, snapshot) {
               final dados =
               snapshot.data?.data() as Map<String, dynamic>?;
-              final username = dados?['username'] ?? 'Estudante';
+              final username = dados?['username'] as String? ?? 'Estudante';
               final email = dados?['email'] ?? _user?.email ?? '';
               final photoBase64 = dados?['photoUrl'] as String?;
 
@@ -161,10 +218,20 @@ class _EcraPerfilState extends State<EcraPerfil> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Text(
-                    username,
-                    style: const TextStyle(
-                        fontSize: 22, fontWeight: FontWeight.bold),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        username,
+                        style: const TextStyle(
+                            fontSize: 22, fontWeight: FontWeight.bold),
+                      ),
+                      IconButton(
+                        tooltip: 'Editar nome',
+                        icon: const Icon(Icons.edit, size: 20),
+                        onPressed: () => _editarNome(username),
+                      ),
+                    ],
                   ),
                   Text(
                     email,
@@ -191,6 +258,12 @@ class _EcraPerfilState extends State<EcraPerfil> {
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
+                }
+
+                if (snapshot.hasError) {
+                  return const Center(
+                    child: Text('Não foi possível carregar o histórico.'),
+                  );
                 }
 
                 final partidas = snapshot.data ?? [];
@@ -227,4 +300,13 @@ class _EcraPerfilState extends State<EcraPerfil> {
       ),
     );
   }
+}
+
+/// Regras do nome de utilizador. Função pública para poder ser testada.
+String? validarNomeUtilizador(String? valor) {
+  final nome = valor?.trim() ?? '';
+  if (nome.isEmpty) return 'O nome não pode estar vazio';
+  if (nome.length < 3) return 'Mínimo de 3 caracteres';
+  if (nome.length > 20) return 'Máximo de 20 caracteres';
+  return null;
 }
