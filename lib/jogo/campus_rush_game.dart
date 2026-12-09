@@ -4,10 +4,10 @@ import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import '../modelos/configuracao_jogo_modelo.dart';
 import 'package:flutter/services.dart';
-import 'package:flame/collisions.dart';
 import 'audio_jogo.dart';
 import 'componentes/colecionavel.dart';
 import 'componentes/gerador_aleatorio.dart';
+import 'componentes/hitbox_estudante.dart';
 import 'componentes/impacto.dart';
 import 'componentes/obstaculo.dart';
 
@@ -65,6 +65,9 @@ class CampusRushGame extends FlameGame
       'impacto.png',
     ]);
     await AudioJogo.carregar();
+
+    // Zona de colisão do Elemento 3, colocada dentro do estudante.
+    _jogadorSkin.add(HitboxEstudante());
     AudioJogo.iniciarMusica();
 
     _gerador = GeradorAleatorio.criar(this);
@@ -323,30 +326,9 @@ class _CenarioCampusComponent extends PositionComponent {
 }
 
 /// Skin visual de estudante universitário visto de cima/costas (mochila, casaco, cabeça)
-class _EstudanteSkinComponent extends PositionComponent
-    with CollisionCallbacks, HasGameReference<CampusRushGame> {
+class _EstudanteSkinComponent extends PositionComponent {
   _EstudanteSkinComponent()
       : super(size: Vector2(54, 72), anchor: Anchor.center, priority: 10);
-
-  // Elemento 3: hitbox e colisões, como o Jogador do exemplo da Aula 8.
-  @override
-  Future<void> onLoad() async {
-    // Hitbox mais pequena do que o desenho (ignora as margens).
-    add(RectangleHitbox(size: Vector2(40, 60), position: Vector2(7, 6)));
-  }
-
-  @override
-  void onCollisionStart(
-    Set<Vector2> intersectionPoints,
-    PositionComponent other,
-  ) {
-    super.onCollisionStart(intersectionPoints, other);
-    if (other is Obstaculo) {
-      game.obstaculoAtingido(other);
-    } else if (other is Colecionavel) {
-      game.apanharCredito(other);
-    }
-  }
 
   @override
   void render(Canvas canvas) {

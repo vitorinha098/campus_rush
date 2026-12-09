@@ -16,8 +16,13 @@ class AudioJogo {
 
   static final SharedPreferencesAsync _prefs = SharedPreferencesAsync();
 
-  static Future<void> carregar() async {
+  /// Lê a escolha guardada (ligado por defeito).
+  static Future<void> lerPreferencia() async {
     somAtivo = await _prefs.getBool(chaveSom) ?? true;
+  }
+
+  static Future<void> carregar() async {
+    await lerPreferencia();
 
     // Pré-carregar para não haver atraso ao tocar.
     await FlameAudio.audioCache.loadAll([
@@ -28,6 +33,19 @@ class AudioJogo {
     ]);
     FlameAudio.bgm.initialize();
     _carregado = true;
+  }
+
+  /// Liga/desliga o som e guarda a escolha no dispositivo.
+  /// Usado pelo botão de som do ecrã de jogo (e pode ser usado nas Definições).
+  static Future<void> definirSom(bool ativo) async {
+    somAtivo = ativo;
+    await _prefs.setBool(chaveSom, ativo);
+    if (!_carregado) return;
+    if (ativo) {
+      FlameAudio.bgm.play('musica.wav', volume: 0.3);
+    } else {
+      FlameAudio.bgm.stop();
+    }
   }
 
   static bool get _podeTocar => _carregado && somAtivo;

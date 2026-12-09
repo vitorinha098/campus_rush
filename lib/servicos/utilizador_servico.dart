@@ -23,8 +23,11 @@ class UtilizadorServico {
 
   /// Lista de todas as contas, ordenadas por username.
   Future<List<UtilizadorModelo>> obterUtilizadores() async {
-    final query = await _firestore.collection('users').orderBy('username').get();
-    return query.docs.map((doc) => UtilizadorModelo.fromMap(doc.id, doc.data())).toList();
+    // Sem orderBy no Firestore: assim aparecem também contas sem username.
+    final query = await _firestore.collection('users').get();
+    final lista = query.docs.map((doc) => UtilizadorModelo.fromMap(doc.id, doc.data())).toList();
+    lista.sort((a, b) => a.username.toLowerCase().compareTo(b.username.toLowerCase()));
+    return lista;
   }
 
   Future<UtilizadorModelo?> obterUtilizador(String uid) async {

@@ -9,19 +9,25 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function temDocumento() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
     function dadosUtilizador() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
+    // .get(campo, valorPorDefeito) evita erros em contas sem esse campo
     function eAdmin() {
       return autenticado()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && dadosUtilizador().role == 'admin'
-        && dadosUtilizador().isBlocked != true;
+        && temDocumento()
+        && dadosUtilizador().get('role', 'player') == 'admin'
+        && dadosUtilizador().get('isBlocked', false) != true;
     }
 
     function naoBloqueado() {
-      return autenticado() && dadosUtilizador().isBlocked != true;
+      return autenticado()
+        && (!temDocumento() || dadosUtilizador().get('isBlocked', false) != true);
     }
 
     // ---------- Utilizadores ----------
@@ -29,11 +35,12 @@ service cloud.firestore {
       // Qualquer utilizador autenticado pode ler perfis (leaderboard / avatar)
       allow read: if autenticado();
 
-      // Registo: só cria o próprio documento, sempre como 'player' e desbloqueado
+      // Registo: só cria o próprio documento e nunca se pode criar como
+      // admin nem bloqueado (se os campos faltarem, a app assume player/desbloqueado)
       allow create: if autenticado()
         && request.auth.uid == uid
-        && request.resource.data.role == 'player'
-        && request.resource.data.isBlocked == false;
+        && request.resource.data.get('role', 'player') == 'player'
+        && request.resource.data.get('isBlocked', false) == false;
 
       // O próprio pode editar o perfil, mas NUNCA o role nem o bloqueio
       allow update: if autenticado()
@@ -44,7 +51,7 @@ service cloud.firestore {
       allow update: if eAdmin()
         && request.auth.uid != uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isBlocked', 'role'])
-        && request.resource.data.role in ['player', 'admin'];
+        && request.resource.data.get('role', 'player') in ['player', 'admin'];
 
       allow delete: if false;
     }

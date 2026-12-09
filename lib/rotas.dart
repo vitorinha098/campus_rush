@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'ecras/cra_leaderboard.dart';
 import 'ecras/ecra_perfil.dart';
 import 'ecras/ecra_jogo_contentor.dart';
+import 'ecras/ecra_anuncios.dart';
 import 'ecras/ecra_sobre.dart';
 import 'ecras/admin/ecra_admin_dashboard.dart';
 import 'ecras/admin/ecra_admin_jogo.dart';
@@ -59,6 +60,7 @@ final GoRouter appRouter = GoRouter(
     GoRoute(path: '/admin/dashboard', builder: (_, __) => const EcraAdminDashboard()),
     GoRoute(path: '/admin/jogo', builder: (_, __) => const EcraAdminJogo()),
     GoRoute(path: '/sobre', builder: (_, __) => const EcraSobre()),
+    GoRoute(path: '/anuncios', builder: (_, __) => const EcraAnuncios()),
     GoRoute(path: '/jogar', builder: (_, __) => const EcraJogoContentor()),
   ],
 );

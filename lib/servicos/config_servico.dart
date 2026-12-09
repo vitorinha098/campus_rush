@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../modelos/anuncio_modelo.dart';
 import '../modelos/configuracao_jogo_modelo.dart';
 import '../modelos/pontuacao_modelo.dart';
 import '../utils/regras_admin.dart';
@@ -55,5 +56,27 @@ class ConfigServico {
       'mensagem': mensagem,
       'data': FieldValue.serverTimestamp(),
     });
+  }
+
+  /// Todos os anúncios, do mais recente para o mais antigo.
+  Future<List<AnuncioModelo>> obterAnuncios() async {
+    final query = await _firestore
+        .collection('anuncios')
+        .orderBy('data', descending: true)
+        .limit(30)
+        .get();
+    return query.docs.map((doc) => AnuncioModelo.fromMap(doc.id, doc.data())).toList();
+  }
+
+  /// O anúncio mais recente, em tempo real (para avisar os jogadores).
+  Stream<AnuncioModelo?> streamUltimoAnuncio() {
+    return _firestore
+        .collection('anuncios')
+        .orderBy('data', descending: true)
+        .limit(1)
+        .snapshots()
+        .map((snap) => snap.docs.isEmpty
+            ? null
+            : AnuncioModelo.fromMap(snap.docs.first.id, snap.docs.first.data()));
   }
 }
