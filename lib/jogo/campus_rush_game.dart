@@ -8,6 +8,7 @@ import 'package:flame/collisions.dart';
 import 'audio_jogo.dart';
 import 'componentes/colecionavel.dart';
 import 'componentes/gerador_aleatorio.dart';
+import 'componentes/impacto.dart';
 import 'componentes/obstaculo.dart';
 
 class CampusRushGame extends FlameGame
@@ -29,6 +30,9 @@ class CampusRushGame extends FlameGame
   late _EstudanteSkinComponent _jogadorSkin;
   int _faixaAtual = 1; // 0: Esquerda, 1: Centro, 2: Direita
 
+  // Elemento 3: gerador de obstáculos e créditos
+  late SpawnComponent _gerador;
+
   CampusRushGame({
     required this.config,
     required this.aoTerminarJogo,
@@ -49,9 +53,28 @@ class CampusRushGame extends FlameGame
     _atualizarPosicaoJogador();
     add(_jogadorSkin);
 
-    // 3. Elemento 3: obstáculos e créditos gerados aleatoriamente + sons
-    add(GeradorAleatorio.criar(this));
-    await AudioJogo.precarregar();
+    // 3. Elemento 3: imagens, sons e gerador de obstáculos/créditos.
+    // Carregar todas as imagens de uma vez; depois os componentes usam
+    // images.fromCache(...) sem esperar (como no exemplo da Aula 8).
+    await images.loadAll([
+      'livros.png',
+      'cadeira.png',
+      'poca.png',
+      'credito.png',
+      'credito_dourado.png',
+      'impacto.png',
+    ]);
+    await AudioJogo.carregar();
+    AudioJogo.iniciarMusica();
+
+    _gerador = GeradorAleatorio.criar(this);
+    add(_gerador);
+  }
+
+  @override
+  void onRemove() {
+    AudioJogo.pararMusica();
+    super.onRemove();
   }
 
   @override
@@ -84,10 +107,37 @@ class CampusRushGame extends FlameGame
     if (pontuacao >= 600 && faseAtual < 3) {
       faseAtual = 3; // Fase 3: Anfiteatro (velocidade máxima +70%)
       velocidadeAtual = config.baseSpeed * 1.70;
+      _aplicarDificuldade();
     } else if (pontuacao >= 250 && faseAtual < 2) {
       faseAtual = 2; // Fase 2: Corredores (+35% velocidade)
       velocidadeAtual = config.baseSpeed * 1.35;
+      _aplicarDificuldade();
     }
+  }
+
+  /// Elemento 3: nas fases 2 e 3 aparecem objetos mais vezes.
+  void _aplicarDificuldade() {
+    // O period só pode ser alterado depois de o spawner estar carregado.
+    if (isLoaded && _gerador.isLoaded) {
+      _gerador.period = GeradorAleatorio.periodoParaFase(config.spawnRate, faseAtual);
+    }
+  }
+
+  /// Elemento 3: chamado pelo estudante quando bate num obstáculo.
+  void obstaculoAtingido(Obstaculo obstaculo) {
+    if (jogoTerminado) return;
+    add(Impacto(position: obstaculo.position.clone()));
+    obstaculo.removeFromParent();
+    AudioJogo.tocar('colisao.wav');
+    registarDano();
+  }
+
+  /// Elemento 3: chamado pelo estudante quando apanha um crédito.
+  void apanharCredito(Colecionavel credito) {
+    if (jogoTerminado) return;
+    credito.removeFromParent();
+    AudioJogo.tocar('credito.wav');
+    adicionarCreditos(credito.valor);
   }
 
   /// Permite mover o estudante entre as 3 faixas ao tocar no ecrã
@@ -153,16 +203,20 @@ class CampusRushGame extends FlameGame
 
   void pausarJogo() {
     pauseEngine();
+    AudioJogo.pausarMusica();
     if (hasLayout) overlays.add('PausaOverlay');
   }
 
   void retomarJogo() {
     if (hasLayout) overlays.remove('PausaOverlay');
     resumeEngine();
+    AudioJogo.retomarMusica();
   }
 
   void terminarPartida() {
     jogoTerminado = true;
+    AudioJogo.pararMusica();
+    AudioJogo.tocar('game_over.wav');
     pauseEngine();
     if (hasLayout) overlays.add('GameOverOverlay');
     aoTerminarJogo(pontuacao, faseAtual);
@@ -180,8 +234,10 @@ class CampusRushGame extends FlameGame
     _acumuladorTempo = 0.0;
     _faixaAtual = 1;
     jogoTerminado = false;
-    // Elemento 3: limpar os obstáculos e créditos da partida anterior
-    removeAll(children.where((c) => c is Obstaculo || c is Colecionavel).toList());
+    // Elemento 3: limpar os objetos da partida anterior e repor a dificuldade
+    removeAll(children.where((c) => c is Obstaculo || c is Colecionavel || c is Impacto).toList());
+    _aplicarDificuldade();
+    AudioJogo.iniciarMusica();
     _atualizarPosicaoJogador();
     resumeEngine();
   }
@@ -272,24 +328,23 @@ class _EstudanteSkinComponent extends PositionComponent
   _EstudanteSkinComponent()
       : super(size: Vector2(54, 72), anchor: Anchor.center, priority: 10);
 
-  // Elemento 3: hitbox e colisões (como o Jogador da Aula 8)
+  // Elemento 3: hitbox e colisões, como o Jogador do exemplo da Aula 8.
   @override
   Future<void> onLoad() async {
-    add(RectangleHitbox());
+    // Hitbox mais pequena do que o desenho (ignora as margens).
+    add(RectangleHitbox(size: Vector2(40, 60), position: Vector2(7, 6)));
   }
 
   @override
-  void onCollisionStart(Set<Vector2> intersectionPoints, PositionComponent other) {
+  void onCollisionStart(
+    Set<Vector2> intersectionPoints,
+    PositionComponent other,
+  ) {
     super.onCollisionStart(intersectionPoints, other);
     if (other is Obstaculo) {
-      other.removeFromParent();
-      AudioJogo.tocar('colisao.wav');
-      game.registarDano();
-      if (game.jogoTerminado) AudioJogo.tocar('game_over.wav');
+      game.obstaculoAtingido(other);
     } else if (other is Colecionavel) {
-      other.removeFromParent();
-      AudioJogo.tocar('credito.wav');
-      game.adicionarCreditos(other.valor);
+      game.apanharCredito(other);
     }
   }
 

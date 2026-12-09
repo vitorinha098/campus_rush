@@ -1,11 +1,13 @@
+// Usa o SpawnComponent como no exemplo "Chuva de Meteoros" (Aula 8, Moodle PROGMOB).
 import 'dart:math';
+
 import 'package:flame/components.dart';
+
 import '../campus_rush_game.dart';
 import 'colecionavel.dart';
 import 'obstaculo.dart';
 
-/// Gerador aleatório de obstáculos e créditos, feito com o SpawnComponent
-/// (Aula 8). O período vem de game_config (spawnRate, em segundos).
+/// Gerador aleatório de obstáculos e créditos nas 3 faixas.
 class GeradorAleatorio {
   static final Random random = Random();
 
@@ -17,12 +19,19 @@ class GeradorAleatorio {
     return 'dourado';
   }
 
+  /// Segundos entre objetos: o valor de game_config (spawnRate) dividido
+  /// pelo aumento de velocidade da fase (1.0, 1.35 ou 1.70). Mínimo 0.3 s.
+  static double periodoParaFase(double spawnRate, int fase) {
+    final fator = [1.0, 1.35, 1.70][fase.clamp(1, 3) - 1];
+    return max(spawnRate / fator, 0.3);
+  }
+
   static SpawnComponent criar(CampusRushGame jogo) {
     return SpawnComponent(
-      period: jogo.config.spawnRate,
+      period: periodoParaFase(jogo.config.spawnRate, 1),
       selfPositioning: true, // a posição vem da factory
       factory: (_) {
-        // escolhe uma das 3 faixas
+        // Escolhe uma das 3 faixas e começa um pouco acima do ecrã.
         final larguraFaixa = jogo.size.x / 3;
         final faixa = random.nextInt(3);
         final posicao = Vector2(larguraFaixa * faixa + larguraFaixa / 2, -40);

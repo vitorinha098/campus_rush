@@ -1,44 +1,53 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../modelos/configuracao_jogo_modelo.dart';
+import '../../modelos/pontuacao_modelo.dart';
 import '../../servicos/config_servico.dart';
 import '../../utils/regras_admin.dart';
 import 'guarda_admin.dart';
 
-/// Ecrã 9 — Admin: Gestão de Jogo (editar game_config/current e apagar recordes).
+/// Ecrã 9 — Admin: Gestão de Jogo.
+/// Configuração remota (game_config/current), pontuações suspeitas,
+/// anúncio para todos os jogadores e apagar todos os recordes.
 class EcraAdminJogo extends StatelessWidget {
   const EcraAdminJogo({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return GuardaAdmin(ecra: (admin) => const FormularioConfiguracao());
+    return GuardaAdmin(ecra: (admin) => const GestaoJogo());
   }
 }
 
-class FormularioConfiguracao extends StatefulWidget {
-  const FormularioConfiguracao({super.key});
+class GestaoJogo extends StatefulWidget {
+  const GestaoJogo({super.key});
 
   @override
-  State<FormularioConfiguracao> createState() => _FormularioConfiguracaoState();
+  State<GestaoJogo> createState() => _GestaoJogoState();
 }
 
-class _FormularioConfiguracaoState extends State<FormularioConfiguracao> {
+class _GestaoJogoState extends State<GestaoJogo> {
   final ConfigServico servico = ConfigServico();
 
-  // Dois formulários: um para a configuração e outro para confirmar o apagar
-  final _formKey = GlobalKey<FormState>();
+  // Um formulário para cada ação (Aula 7: Form + GlobalKey<FormState>)
+  final _formConfigKey = GlobalKey<FormState>();
+  final _formAnuncioKey = GlobalKey<FormState>();
   final _formApagarKey = GlobalKey<FormState>();
 
   final vidasController = TextEditingController();
   final velocidadeController = TextEditingController();
   final intervaloController = TextEditingController();
+  final tituloController = TextEditingController();
+  final mensagemController = TextEditingController();
   final confirmarController = TextEditingController();
 
   bool aCarregar = true;
+  late Future<List<PontuacaoModelo>> pontuacoes;
 
   @override
   void initState() {
     super.initState();
+    pontuacoes = servico.obterMelhoresPontuacoes();
     carregarConfiguracao();
   }
 
@@ -50,12 +59,16 @@ class _FormularioConfiguracaoState extends State<FormularioConfiguracao> {
     setState(() => aCarregar = false);
   }
 
+  void recarregarPontuacoes() {
+    setState(() => pontuacoes = servico.obterMelhoresPontuacoes());
+  }
+
   void mostrarMensagem(String texto) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texto)));
   }
 
-  Future<void> gravar() async {
-    if (!_formKey.currentState!.validate()) return;
+  Future<void> gravarConfiguracao() async {
+    if (!_formConfigKey.currentState!.validate()) return;
 
     final config = ConfiguracaoJogoModelo(
       initialLives: int.parse(vidasController.text),
@@ -70,15 +83,43 @@ class _FormularioConfiguracaoState extends State<FormularioConfiguracao> {
     }
   }
 
+  Future<void> apagarPontuacao(PontuacaoModelo p) async {
+    try {
+      await servico.apagarPontuacao(p.id);
+      mostrarMensagem('Pontuação de ${p.username} removida.');
+      recarregarPontuacoes();
+    } catch (e) {
+      mostrarMensagem('Erro ao remover: $e');
+    }
+  }
+
+  Future<void> enviarAnuncio() async {
+    if (!_formAnuncioKey.currentState!.validate()) return;
+    try {
+      await servico.enviarAnuncio(tituloController.text.trim(), mensagemController.text.trim());
+      tituloController.clear();
+      mensagemController.clear();
+      mostrarMensagem('Anúncio enviado a todos os jogadores.');
+    } catch (e) {
+      mostrarMensagem('Erro ao enviar: $e');
+    }
+  }
+
   Future<void> apagarRecordes() async {
     if (!_formApagarKey.currentState!.validate()) return;
     try {
       final n = await servico.apagarRecordes();
       confirmarController.clear();
       mostrarMensagem('$n recordes apagados.');
+      recarregarPontuacoes();
     } catch (e) {
       mostrarMensagem('Erro ao apagar: $e');
     }
+  }
+
+  String? campoObrigatorio(String? value) {
+    if (value == null || value.trim().isEmpty) return 'Campo obrigatório';
+    return null;
   }
 
   @override
@@ -86,6 +127,8 @@ class _FormularioConfiguracaoState extends State<FormularioConfiguracao> {
     vidasController.dispose();
     velocidadeController.dispose();
     intervaloController.dispose();
+    tituloController.dispose();
+    mensagemController.dispose();
     confirmarController.dispose();
     super.dispose();
   }
@@ -105,77 +148,154 @@ class _FormularioConfiguracaoState extends State<FormularioConfiguracao> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Text('Configuração do jogo',
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            controller: vidasController,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'Vidas iniciais (1 a 10)'),
-                            validator: RegrasConfiguracao.validarVidas,
-                          ),
-                          TextFormField(
-                            controller: velocidadeController,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'Velocidade base (100 a 600)'),
-                            validator: RegrasConfiguracao.validarVelocidade,
-                          ),
-                          TextFormField(
-                            controller: intervaloController,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                                labelText: 'Segundos entre obstáculos (0.4 a 3.0)'),
-                            validator: RegrasConfiguracao.validarIntervalo,
-                          ),
-                          const SizedBox(height: 16),
-                          ElevatedButton(onPressed: gravar, child: const Text('Gravar')),
-                        ],
-                      ),
+                // ------------------------------------------- configuração remota
+                Seccao(
+                  titulo: 'Configuração do jogo',
+                  child: Form(
+                    key: _formConfigKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextFormField(
+                          controller: vidasController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'Vidas iniciais (1 a 10)'),
+                          validator: RegrasConfiguracao.validarVidas,
+                        ),
+                        TextFormField(
+                          controller: velocidadeController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'Velocidade base (100 a 600)'),
+                          validator: RegrasConfiguracao.validarVelocidade,
+                        ),
+                        TextFormField(
+                          controller: intervaloController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                              labelText: 'Segundos entre obstáculos (0.4 a 3.0)'),
+                          validator: RegrasConfiguracao.validarIntervalo,
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton(onPressed: gravarConfiguracao, child: const Text('Gravar')),
+                      ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Form(
-                      key: _formApagarKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+
+                // ------------------------------------------- pontuações suspeitas
+                Seccao(
+                  titulo: 'Melhores pontuações',
+                  child: FutureBuilder<List<PontuacaoModelo>>(
+                    future: pontuacoes,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      if (snapshot.hasError) {
+                        return Text('Erro: ${snapshot.error}');
+                      }
+                      final lista = snapshot.requireData;
+                      if (lista.isEmpty) {
+                        return const Text('Ainda não há pontuações.');
+                      }
+                      return Column(
                         children: [
-                          const Text('Apagar recordes',
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                          const Text('Apaga todas as pontuações da Leaderboard. Não dá para desfazer.'),
-                          TextFormField(
-                            controller: confirmarController,
-                            decoration: const InputDecoration(labelText: 'Escreve APAGAR para confirmar'),
-                            validator: (value) {
-                              if (value != 'APAGAR') {
-                                return 'Tens de escrever APAGAR';
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 16),
-                          ElevatedButton(
-                            onPressed: apagarRecordes,
-                            child: const Text('Apagar todos os recordes'),
-                          ),
+                          for (final p in lista)
+                            ListTile(
+                              leading: const Icon(Icons.emoji_events),
+                              title: Text('${p.username} — ${p.score} pontos'),
+                              subtitle: Text('Fase ${p.levelReached}'),
+                              trailing: IconButton(
+                                tooltip: 'Remover pontuação suspeita',
+                                icon: const Icon(Icons.delete),
+                                onPressed: () => apagarPontuacao(p),
+                              ),
+                            ),
                         ],
-                      ),
+                      );
+                    },
+                  ),
+                ),
+
+                // ------------------------------------------- anúncio para todos
+                Seccao(
+                  titulo: 'Enviar anúncio a todos',
+                  child: Form(
+                    key: _formAnuncioKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextFormField(
+                          controller: tituloController,
+                          decoration: const InputDecoration(labelText: 'Título'),
+                          validator: campoObrigatorio,
+                        ),
+                        TextFormField(
+                          controller: mensagemController,
+                          decoration: const InputDecoration(labelText: 'Mensagem'),
+                          validator: campoObrigatorio,
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton(onPressed: enviarAnuncio, child: const Text('Enviar')),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // ------------------------------------------- apagar todos
+                Seccao(
+                  titulo: 'Apagar todos os recordes',
+                  child: Form(
+                    key: _formApagarKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text('Limpa a Leaderboard inteira. Não dá para desfazer.'),
+                        TextFormField(
+                          controller: confirmarController,
+                          decoration: const InputDecoration(labelText: 'Escreve APAGAR para confirmar'),
+                          validator: (value) {
+                            if (value != 'APAGAR') return 'Tens de escrever APAGAR';
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton(
+                          onPressed: apagarRecordes,
+                          child: const Text('Apagar todos os recordes'),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ],
             ),
+    );
+  }
+}
+
+/// Card com título, usado para separar as secções do ecrã.
+class Seccao extends StatelessWidget {
+  final String titulo;
+  final Widget child;
+
+  const Seccao({super.key, required this.titulo, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(titulo, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            child,
+          ],
+        ),
+      ),
     );
   }
 }

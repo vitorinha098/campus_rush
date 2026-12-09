@@ -88,6 +88,16 @@ class EcraSobre extends StatelessWidget {
           ),
           const Card(
             child: ListTile(
+              leading: Icon(Icons.palette),
+              title: Text('Créditos dos recursos'),
+              subtitle: Text('Sprites dos obstáculos, créditos ECTS e impacto, efeitos '
+                  'sonoros e música: feitos pela equipa (Elemento 3).\n'
+                  'Obstáculos, gerador e colisões adaptados do exemplo '
+                  '"Chuva de Meteoros" das aulas de PROGMOB.'),
+            ),
+          ),
+          const Card(
+            child: ListTile(
               leading: Icon(Icons.code),
               title: Text('Tecnologias'),
               subtitle: Text('Flutter, Flame, flame_audio, go_router e Firebase.'),

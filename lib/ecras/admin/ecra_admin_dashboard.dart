@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../modelos/utilizador_modelo.dart';
 import '../../servicos/utilizador_servico.dart';
 import '../../utils/regras_admin.dart';
 import 'guarda_admin.dart';
 
-/// Ecrã 8 — Admin: Dashboard (3 métricas) e gestão de contas.
+/// Ecrã 8 — Admin: Dashboard (indicadores) e gestão de contas.
 class EcraAdminDashboard extends StatelessWidget {
   const EcraAdminDashboard({super.key});
 
@@ -41,17 +42,35 @@ class _PainelContasState extends State<PainelContas> {
     });
   }
 
+  void mostrarMensagem(String texto) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texto)));
+  }
+
   Future<void> alternarBloqueio(UtilizadorModelo u) async {
-    if (u.isBlocked) {
-      await servico.desbloquearConta(u.uid);
-    } else {
-      await servico.bloquearConta(u.uid);
+    try {
+      if (u.isBlocked) {
+        await servico.desbloquearConta(u.uid);
+      } else {
+        await servico.bloquearConta(u.uid);
+      }
+      if (!mounted) return;
+      mostrarMensagem('${u.username} ${u.isBlocked ? 'desbloqueado' : 'bloqueado'}');
+      carregarDados();
+    } catch (e) {
+      if (mounted) mostrarMensagem('Erro: $e');
     }
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${u.username} ${u.isBlocked ? 'desbloqueado' : 'bloqueado'}')),
-    );
-    carregarDados();
+  }
+
+  Future<void> alternarPerfil(UtilizadorModelo u) async {
+    final novoPerfil = u.isAdmin ? 'player' : 'admin';
+    try {
+      await servico.alterarPerfil(u.uid, novoPerfil);
+      if (!mounted) return;
+      mostrarMensagem('${u.username} agora é $novoPerfil');
+      carregarDados();
+    } catch (e) {
+      if (mounted) mostrarMensagem('Erro: $e');
+    }
   }
 
   @override
@@ -61,68 +80,96 @@ class _PainelContasState extends State<PainelContas> {
         title: const Text('Admin: Dashboard & Contas'),
         leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => context.go('/menu')),
         actions: [
-          IconButton(icon: const Icon(Icons.refresh), onPressed: carregarDados),
           IconButton(icon: const Icon(Icons.settings), onPressed: () => context.go('/admin/jogo')),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          // 3 métricas
-          FutureBuilder<MetricasAdmin>(
-            future: metricas,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (snapshot.hasError) {
-                return Text('Erro: ${snapshot.error}');
-              }
-              final m = snapshot.requireData;
-              return Row(
-                children: [
-                  CartaoMetrica(titulo: 'Utilizadores', valor: m.totalUtilizadores, icone: Icons.people),
-                  CartaoMetrica(titulo: 'Partidas', valor: m.totalPartidas, icone: Icons.sports_esports),
-                  CartaoMetrica(titulo: 'Bloqueadas', valor: m.contasBloqueadas, icone: Icons.block),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 16),
-          const Text('Contas', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          // Lista de contas
-          FutureBuilder<List<UtilizadorModelo>>(
-            future: utilizadores,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (snapshot.hasError) {
-                return Text('Erro: ${snapshot.error}');
-              }
-              final lista = snapshot.requireData;
-              return Column(
-                children: [
-                  for (final u in lista)
-                    Card(
-                      child: ListTile(
-                        leading: Icon(u.isAdmin ? Icons.admin_panel_settings : Icons.person),
-                        title: Text(u.username),
-                        subtitle: Text(u.isBlocked ? '${u.email} (BLOQUEADA)' : u.email),
-                        trailing: PermissoesAdmin.podeAlterarBloqueio(widget.admin, u)
-                            ? ElevatedButton(
-                                onPressed: () => alternarBloqueio(u),
-                                child: Text(u.isBlocked ? 'Desbloquear' : 'Bloquear'),
-                              )
-                            : null,
-                      ),
+      // Puxar para baixo para atualizar (RC5).
+      body: RefreshIndicator(
+        onRefresh: () async => carregarDados(),
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            FutureBuilder<MetricasAdmin>(
+              future: metricas,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Text('Erro a carregar indicadores: ${snapshot.error}');
+                }
+                final m = snapshot.requireData;
+                return Column(
+                  children: [
+                    Row(
+                      children: [
+                        CartaoMetrica(titulo: 'Utilizadores', valor: m.totalUtilizadores, icone: Icons.people),
+                        CartaoMetrica(titulo: 'Novos (7 dias)', valor: m.registosUltimaSemana, icone: Icons.person_add),
+                      ],
                     ),
-                ],
-              );
-            },
-          ),
-        ],
+                    Row(
+                      children: [
+                        CartaoMetrica(titulo: 'Partidas', valor: m.totalPartidas, icone: Icons.sports_esports),
+                        CartaoMetrica(titulo: 'Bloqueadas', valor: m.contasBloqueadas, icone: Icons.block),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 16),
+            const Text('Contas', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            FutureBuilder<List<UtilizadorModelo>>(
+              future: utilizadores,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Text('Erro a carregar contas: ${snapshot.error}');
+                }
+                final lista = snapshot.requireData;
+                if (lista.isEmpty) {
+                  return const Text('Ainda não há contas registadas.');
+                }
+                return Column(
+                  children: [
+                    for (final u in lista)
+                      Card(
+                        child: ListTile(
+                          leading: Icon(u.isAdmin ? Icons.admin_panel_settings : Icons.person),
+                          title: Text(u.username),
+                          subtitle: Text(
+                            '${u.email}\n${u.isAdmin ? 'Administrador' : 'Jogador'}'
+                            '${u.isBlocked ? ' · BLOQUEADA' : ''}',
+                          ),
+                          isThreeLine: true,
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (PermissoesAdmin.podeAlterarPerfil(widget.admin, u))
+                                IconButton(
+                                  tooltip: u.isAdmin ? 'Tornar jogador' : 'Tornar admin',
+                                  icon: Icon(u.isAdmin ? Icons.remove_moderator : Icons.add_moderator),
+                                  onPressed: () => alternarPerfil(u),
+                                ),
+                              if (PermissoesAdmin.podeAlterarBloqueio(widget.admin, u))
+                                IconButton(
+                                  tooltip: u.isBlocked ? 'Desbloquear' : 'Bloquear',
+                                  icon: Icon(u.isBlocked ? Icons.lock_open : Icons.block),
+                                  onPressed: () => alternarBloqueio(u),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
       ),
     );
   }

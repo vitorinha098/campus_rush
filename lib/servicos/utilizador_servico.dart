@@ -1,13 +1,21 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../modelos/utilizador_modelo.dart';
 
-/// As 3 métricas mostradas no Dashboard de administração.
+import '../modelos/utilizador_modelo.dart';
+import '../utils/regras_admin.dart';
+
+/// Os indicadores mostrados no Dashboard de administração (RC4: pelo menos 3).
 class MetricasAdmin {
   final int totalUtilizadores;
+  final int registosUltimaSemana;
   final int totalPartidas;
   final int contasBloqueadas;
 
-  MetricasAdmin(this.totalUtilizadores, this.totalPartidas, this.contasBloqueadas);
+  MetricasAdmin(
+    this.totalUtilizadores,
+    this.registosUltimaSemana,
+    this.totalPartidas,
+    this.contasBloqueadas,
+  );
 }
 
 class UtilizadorServico {
@@ -25,12 +33,15 @@ class UtilizadorServico {
     return UtilizadorModelo.fromMap(doc.id, doc.data()!);
   }
 
-  /// Utilizadores registados, partidas jogadas e contas bloqueadas.
   Future<MetricasAdmin> obterMetricas() async {
     final utilizadores = await obterUtilizadores();
     final partidas = await _firestore.collection('scores').get();
-    final bloqueadas = utilizadores.where((u) => u.isBlocked).length;
-    return MetricasAdmin(utilizadores.length, partidas.docs.length, bloqueadas);
+    return MetricasAdmin(
+      utilizadores.length,
+      contarRegistosRecentes(utilizadores, DateTime.now()),
+      partidas.docs.length,
+      utilizadores.where((u) => u.isBlocked).length,
+    );
   }
 
   Future<void> bloquearConta(String uid) {
@@ -39,5 +50,10 @@ class UtilizadorServico {
 
   Future<void> desbloquearConta(String uid) {
     return _firestore.collection('users').doc(uid).update({'isBlocked': false});
+  }
+
+  /// Muda o perfil de uma conta: 'player' ou 'admin'.
+  Future<void> alterarPerfil(String uid, String role) {
+    return _firestore.collection('users').doc(uid).update({'role': role});
   }
 }

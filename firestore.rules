@@ -40,11 +40,11 @@ service cloud.firestore {
         && request.auth.uid == uid
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isBlocked']);
 
-      // Admin só pode alterar o campo isBlocked de outras contas (não admins)
+      // Admin pode bloquear/desbloquear e mudar o perfil de OUTRAS contas
       allow update: if eAdmin()
         && request.auth.uid != uid
-        && resource.data.role != 'admin'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isBlocked']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isBlocked', 'role'])
+        && request.resource.data.role in ['player', 'admin'];
 
       allow delete: if false;
     }
@@ -60,7 +60,7 @@ service cloud.firestore {
         && request.resource.data.score >= 0;
 
       allow update: if false;          // pontuações são imutáveis
-      allow delete: if eAdmin();       // "apagar recordes" no painel admin
+      allow delete: if eAdmin();       // remover pontuações suspeitas / apagar recordes
     }
 
     // ---------- Configuração do jogo ----------
@@ -74,6 +74,13 @@ service cloud.firestore {
         && request.resource.data.baseSpeed <= 600
         && request.resource.data.spawnRate >= 0.4
         && request.resource.data.spawnRate <= 3.0;
+    }
+
+    // ---------- Anúncios do administrador ----------
+    match /anuncios/{anuncioId} {
+      allow read: if autenticado();
+      allow create: if eAdmin();
+      allow update, delete: if eAdmin();
     }
 
     // Tudo o resto fechado

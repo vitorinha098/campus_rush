@@ -1,16 +1,18 @@
+import 'package:campus_rush/jogo/componentes/gerador_aleatorio.dart';
 import 'package:campus_rush/modelos/configuracao_jogo_modelo.dart';
 import 'package:campus_rush/modelos/utilizador_modelo.dart';
 import 'package:campus_rush/utils/regras_admin.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-UtilizadorModelo criarUtilizador(String uid, {String role = 'player', bool bloqueado = false}) {
+UtilizadorModelo criarUtilizador(String uid,
+    {String role = 'player', bool bloqueado = false, DateTime? criadoEm}) {
   return UtilizadorModelo(
     uid: uid,
     email: '$uid@campus.pt',
     username: uid,
     role: role,
     isBlocked: bloqueado,
-    createdAt: DateTime(2026, 11, 1),
+    createdAt: criadoEm ?? DateTime(2026, 11, 1),
   );
 }
 
@@ -35,10 +37,15 @@ void main() {
       expect(usada.initialLives, 3);
       expect(usada.baseSpeed, 200);
       expect(usada.spawnRate, 1.2);
+
+      // nas fases 2 e 3 os objetos aparecem mais vezes, nunca abaixo de 0.3 s
+      expect(GeradorAleatorio.periodoParaFase(1.2, 1), 1.2);
+      expect(GeradorAleatorio.periodoParaFase(1.2, 3), lessThan(1.2));
+      expect(GeradorAleatorio.periodoParaFase(0.4, 3), 0.3);
     });
 
-    // Teste 2: Permissões de administrador
-    test('Só admins entram no painel e não podem bloquear a si próprios nem outros admins', () {
+    // Teste 2: Permissões de administrador e indicadores
+    test('Só admins entram no painel e não alteram a própria conta', () {
       final admin = criarUtilizador('admin1', role: 'admin');
       final outroAdmin = criarUtilizador('admin2', role: 'admin');
       final adminBloqueado = criarUtilizador('admin3', role: 'admin', bloqueado: true);
@@ -53,6 +60,19 @@ void main() {
       expect(PermissoesAdmin.podeAlterarBloqueio(admin, admin), isFalse);
       expect(PermissoesAdmin.podeAlterarBloqueio(admin, outroAdmin), isFalse);
       expect(PermissoesAdmin.podeAlterarBloqueio(jogador, admin), isFalse);
+
+      expect(PermissoesAdmin.podeAlterarPerfil(admin, jogador), isTrue);
+      expect(PermissoesAdmin.podeAlterarPerfil(admin, admin), isFalse);
+      expect(PermissoesAdmin.podeAlterarPerfil(jogador, admin), isFalse);
+
+      // indicador "registos na última semana"
+      final hoje = DateTime(2026, 12, 9);
+      final contas = [
+        criarUtilizador('a', criadoEm: DateTime(2026, 12, 8)),
+        criarUtilizador('b', criadoEm: DateTime(2026, 12, 3)),
+        criarUtilizador('c', criadoEm: DateTime(2026, 11, 20)),
+      ];
+      expect(contarRegistosRecentes(contas, hoje), 2);
     });
   });
 }

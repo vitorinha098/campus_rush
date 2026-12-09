@@ -1,44 +1,38 @@
+// Adaptado da Estrela do exemplo "Chuva de Meteoros" (Aula 8, Moodle PROGMOB).
 import 'package:flame/collisions.dart';
 import 'package:flame/components.dart';
-import 'package:flame/effects.dart';
-import 'package:flutter/material.dart';
+import 'package:flame/sprite.dart';
+
 import '../campus_rush_game.dart';
 
-/// Crédito académico (ECTS) que dá pontos extra (como a Estrela da Aula 8).
-class Colecionavel extends CircleComponent with HasGameReference<CampusRushGame> {
+/// Crédito académico (ECTS) que dá pontos extra. É um sprite animado (moeda a rodar).
+class Colecionavel extends SpriteAnimationComponent
+    with HasGameReference<CampusRushGame> {
+  Colecionavel({required super.position, this.dourado = false})
+      : super(
+          size: Vector2.all(32),
+          anchor: Anchor.center,
+        );
+
   static const int valorNormal = 25;
   static const int valorDourado = 100;
 
   final bool dourado;
 
-  Colecionavel({required super.position, this.dourado = false})
-      : super(
-          radius: 18,
-          anchor: Anchor.center,
-          paint: Paint()..color = dourado ? Colors.amber : Colors.green,
-        );
-
   int get valor => dourado ? valorDourado : valorNormal;
 
   @override
   Future<void> onLoad() async {
-    add(CircleHitbox());
-
-    // texto no centro da moeda
-    add(TextComponent(
-      text: dourado ? '+100' : 'ECTS',
-      position: Vector2(18, 18),
-      anchor: Anchor.center,
-      textRenderer: TextPaint(
-        style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold),
+    // credito.png: 6 frames de 32x32 lado a lado.
+    animation = SpriteAnimation.fromFrameData(
+      game.images.fromCache(dourado ? 'credito_dourado.png' : 'credito.png'),
+      SpriteAnimationData.sequenced(
+        amount: 6,
+        stepTime: 0.1,
+        textureSize: Vector2.all(32),
       ),
-    ));
-
-    // efeito a "pulsar" para chamar a atenção
-    add(ScaleEffect.by(
-      Vector2.all(1.15),
-      EffectController(duration: 0.4, alternate: true, infinite: true),
-    ));
+    );
+    add(CircleHitbox(collisionType: CollisionType.passive));
   }
 
   @override
@@ -46,7 +40,7 @@ class Colecionavel extends CircleComponent with HasGameReference<CampusRushGame>
     super.update(dt);
     position.y += game.velocidadeAtual * dt;
 
-    if (position.y > game.size.y + 50) {
+    if (position.y > game.size.y + 40) {
       removeFromParent();
     }
   }

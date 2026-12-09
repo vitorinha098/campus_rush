@@ -60,6 +60,11 @@ class PermissoesAdmin {
     return u != null && u.isAdmin && !u.isBlocked;
   }
 
+  /// Um admin pode mudar o perfil (player <-> admin) de outra conta, nunca o seu.
+  static bool podeAlterarPerfil(UtilizadorModelo? admin, UtilizadorModelo alvo) {
+    return podeAcederAdmin(admin) && admin!.uid != alvo.uid;
+  }
+
   /// Um admin pode bloquear jogadores, mas nunca a si próprio nem outro admin.
   static bool podeAlterarBloqueio(UtilizadorModelo? admin, UtilizadorModelo alvo) {
     if (!podeAcederAdmin(admin)) return false;
@@ -67,4 +72,10 @@ class PermissoesAdmin {
     if (alvo.isAdmin) return false;
     return true;
   }
+}
+
+/// Indicador "registos na última semana" (RC4 do enunciado).
+int contarRegistosRecentes(List<UtilizadorModelo> utilizadores, DateTime agora) {
+  final limite = agora.subtract(const Duration(days: 7));
+  return utilizadores.where((u) => u.createdAt.isAfter(limite)).length;
 }

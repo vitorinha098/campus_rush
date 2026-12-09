@@ -1,7 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../modelos/configuracao_jogo_modelo.dart';
+import '../modelos/pontuacao_modelo.dart';
 import '../utils/regras_admin.dart';
 
+/// Gestão do jogo pelo administrador: configuração remota, pontuações e anúncios.
 class ConfigServico {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
@@ -22,6 +25,20 @@ class ConfigServico {
     return _firestore.collection('game_config').doc('current').set(config.toMap());
   }
 
+  /// As melhores pontuações, para o admin remover as suspeitas (B8).
+  Future<List<PontuacaoModelo>> obterMelhoresPontuacoes() async {
+    final query = await _firestore
+        .collection('scores')
+        .orderBy('score', descending: true)
+        .limit(20)
+        .get();
+    return query.docs.map((doc) => PontuacaoModelo.fromMap(doc.id, doc.data())).toList();
+  }
+
+  Future<void> apagarPontuacao(String id) {
+    return _firestore.collection('scores').doc(id).delete();
+  }
+
   /// Apaga todos os recordes da coleção scores. Devolve quantos apagou.
   Future<int> apagarRecordes() async {
     final query = await _firestore.collection('scores').get();
@@ -29,5 +46,14 @@ class ConfigServico {
       await doc.reference.delete();
     }
     return query.docs.length;
+  }
+
+  /// Anúncio do administrador para todos os jogadores (RC6 b).
+  Future<void> enviarAnuncio(String titulo, String mensagem) {
+    return _firestore.collection('anuncios').add({
+      'titulo': titulo,
+      'mensagem': mensagem,
+      'data': FieldValue.serverTimestamp(),
+    });
   }
 }
