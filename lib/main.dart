@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'firebase_options.dart';
 import 'rotas.dart';
 import 'servicos/notificacoes_servico.dart';
+import 'tema.dart';
+import 'widgets/ouvinte_anuncios.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,7 +32,9 @@ class CampusRushApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       routerConfig: appRouter,
       scaffoldMessengerKey: scaffoldMessengerKey,
-      theme: ThemeData.dark(useMaterial3: true),
+      // Elemento 3: mostra os anúncios do administrador em qualquer ecrã
+      builder: (context, child) => OuvinteAnuncios(child: child!),
+      theme: temaPixel(),
     );
   }
 }

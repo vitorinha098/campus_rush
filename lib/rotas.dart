@@ -2,7 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'ecras/ecra_leaderboard.dart';
 import 'ecras/ecra_perfil.dart';
+import 'ecras/dev/ecra_login_teste.dart';
 import 'ecras/ecra_jogo_contentor.dart';
+import 'ecras/ecra_niveis.dart';
+import 'ecras/ecra_anuncios.dart';
+import 'ecras/ecra_sobre.dart';
+import 'ecras/admin/ecra_admin_dashboard.dart';
+import 'ecras/admin/ecra_admin_jogo.dart';
 
 class EcraPlaceholder extends StatelessWidget {
   final String titulo;
@@ -33,7 +39,8 @@ class EcraPlaceholder extends StatelessWidget {
                 ElevatedButton(onPressed: () => context.go('/admin/dashboard'), child: const Text('8. Admin Contas')),
                 ElevatedButton(onPressed: () => context.go('/admin/jogo'), child: const Text('9. Admin Jogo')),
                 ElevatedButton(onPressed: () => context.go('/sobre'), child: const Text('10. Sobre')),
-                ElevatedButton(onPressed: () => context.go('/jogar'), child: const Text('▶ JOGAR')),
+                ElevatedButton(onPressed: () => context.go('/niveis'), child: const Text('▶ JOGAR')),
+                ElevatedButton(onPressed: () => context.go('/login-teste'), child: const Text('🔧 Login de teste')),
               ],
             ),
           ],
@@ -53,9 +60,21 @@ final GoRouter appRouter = GoRouter(
     GoRoute(path: '/perfil', builder: (_, __) => const EcraPerfil()),
     GoRoute(path: '/leaderboard', builder: (_, __) => const EcraLeaderboard()),
     GoRoute(path: '/definicoes', builder: (_, __) => const EcraPlaceholder(titulo: '7. Definições')),
-    GoRoute(path: '/admin/dashboard', builder: (_, __) => const EcraPlaceholder(titulo: '8. Admin: Dashboard & Contas')),
-    GoRoute(path: '/admin/jogo', builder: (_, __) => const EcraPlaceholder(titulo: '9. Admin: Gestão de Jogo')),
-    GoRoute(path: '/sobre', builder: (_, __) => const EcraPlaceholder(titulo: '10. Sobre o Jogo')),
-    GoRoute(path: '/jogar', builder: (_, __) => const EcraJogoContentor()),
+    GoRoute(path: '/admin/dashboard', builder: (_, __) => const EcraAdminDashboard()),
+    GoRoute(path: '/admin/jogo', builder: (_, __) => const EcraAdminJogo()),
+    GoRoute(path: '/sobre', builder: (_, __) => const EcraSobre()),
+    GoRoute(path: '/anuncios', builder: (_, __) => const EcraAnuncios()),
+    GoRoute(path: '/niveis', builder: (_, __) => const EcraNiveis()),
+    GoRoute(path: '/jogar', redirect: (_, __) => '/niveis'),
+    GoRoute(
+      path: '/jogar/:nivel',
+      builder: (_, state) {
+        final nivel = int.tryParse(state.pathParameters['nivel'] ?? '') ?? 1;
+        // A key garante um jogo novo ao passar para o nível seguinte
+        return EcraJogoContentor(key: ValueKey('nivel_$nivel'), numeroNivel: nivel);
+      },
+    ),
+    // TEMPORÁRIO até ao merge com o login do Elemento 1
+    GoRoute(path: '/login-teste', builder: (_, __) => const EcraLoginTeste()),
   ],
 );

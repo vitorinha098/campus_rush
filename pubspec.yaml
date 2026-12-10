@@ -35,3 +35,19 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  # Sprites em pixel art (gerados por ferramentas/gerar_sprites.py)
+  assets:
+    - assets/images/
+    - assets/audio/
+
+  # Letras pixel art (Google Fonts, licença SIL Open Font License 1.1)
+  fonts:
+    - family: PressStart2P
+      fonts:
+        - asset: assets/fonts/PressStart2P-Regular.ttf
+    - family: PixelifySans
+      fonts:
+        - asset: assets/fonts/PixelifySans-Regular.ttf
+        - asset: assets/fonts/PixelifySans-Bold.ttf
+          weight: 700

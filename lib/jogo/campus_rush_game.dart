@@ -1,64 +1,120 @@
 import 'dart:math';
+
 import 'package:flame/collisions.dart';
 import 'package:flame/components.dart';
 import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../modelos/configuracao_jogo_modelo.dart';
+import 'audio_jogo.dart';
+import 'componentes/cenario.dart';
+import 'componentes/estudante.dart';
+import 'componentes/impacto.dart';
+import 'componentes/moeda_ects.dart';
+import 'componentes/obstaculo.dart';
+import 'niveis.dart';
 
+/// "Corrida para a Aula": o estudante tem de chegar à sala antes de o tempo
+/// acabar. Tropeçar num obstáculo abranda-o; depois recupera aos poucos.
+///
+/// Controlos: swipe/toque esquerda-direita para mudar de faixa, swipe para
+/// cima para saltar (no teclado: setas/A-D e seta cima/W/espaço).
 class CampusRushGame extends FlameGame
-    with TapCallbacks, KeyboardEvents, HasCollisionDetection {
-  final ConfiguracaoJogoModelo config;
-  final void Function(int pontuacaoFinal, int faseAlcancada) aoTerminarJogo;
+    with TapCallbacks, DragCallbacks, KeyboardEvents, HasCollisionDetection {
+  /// Conversão entre o mundo do jogo (píxeis) e a distância mostrada (metros).
+  static const double pixeisPorMetro = 20;
 
-  // Estado da partida
-  int pontuacao = 0;
-  int moedasApanhadas = 0; // Contador de moedas ECTS para a loja do Elemento 3
-  int vidas = 3;
-  int faseAtual = 1; // 1: Pátio | 2: Corredores (+35%) | 3: Anfiteatro (+70%)
-  double velocidadeAtual = 200.0;
-  double _acumuladorTempo = 0.0;
-  double _tempoSpawn = 0.0;
-  double _tempoInvencivel = 0.0;
-  double _deslocamentoChao = 0.0;
+  /// Ao tropeçar, a velocidade cai para 30% e volta a 100% em 2 segundos.
+  static const double fatorTropeco = 0.3;
+  static const double tempoRecuperacao = 2.0;
+
+  /// Depois de tropeçar há 1 s em que não se volta a tropeçar.
+  static const double tempoProtecao = 1.0;
+
+  static const double duracaoSalto = 0.6;
+  static const int pontosPorMoeda = 15;
+
+  final ConfiguracaoJogoModelo config;
+  final NivelModelo nivel;
+  final void Function(ResultadoCorrida resultado) aoTerminarJogo;
+
+  // ---------- Estado da corrida ----------
+  double tempoRestante;
+  double distanciaPercorrida = 0;
+  int moedasApanhadas = 0;
+  int tropecos = 0;
+  double fatorVelocidade = 1.0;
   bool jogoTerminado = false;
+  ResultadoCorrida? resultado;
+
+  double _tempoSalto = 0;
+  double _tempoProtecao = 0;
+  double _tempoSpawn = 0;
+  double _tempoHud = 0;
+  int _faixaAtual = 1; // 0: esquerda, 1: centro, 2: direita
+  Vector2 _arrasto = Vector2.zero();
 
   final Random _random = Random();
 
-  // Componentes visuais
-  late _CenarioCampusComponent _cenario;
-  // Criado logo no construtor (e não em onLoad) para que os testes unitários
-  // possam chamar registarDano() sem carregar o jogo.
-  final _EstudanteSkinComponent _jogadorSkin = _EstudanteSkinComponent();
-  int _faixaAtual = 1; // 0: Esquerda, 1: Centro, 2: Direita
+  /// Criado logo no construtor para os testes poderem usar o jogo sem o carregar.
+  final EstudanteComponent _jogador = EstudanteComponent();
+
+  /// O HUD (overlay Flutter) reconstrói-se quando este valor muda (~10x/seg).
+  final ValueNotifier<int> hudTick = ValueNotifier(0);
 
   CampusRushGame({
     required this.config,
+    required this.nivel,
     required this.aoTerminarJogo,
-  });
+  }) : tempoRestante = nivel.tempoLimite + config.tempoExtra;
+
+  // ---------- Valores derivados ----------
+  double get tempoTotal => nivel.tempoLimite + config.tempoExtra;
+  double get velocidadeBase => config.baseSpeed * nivel.multVelocidade;
+  double get velocidadeAtual => velocidadeBase * fatorVelocidade;
+  double get progresso => (distanciaPercorrida / nivel.distancia).clamp(0.0, 1.0);
+  bool get aSaltar => _tempoSalto > 0;
+  bool get aRecuperar => _tempoProtecao > 0;
+  double get posicaoYJogador => size.y - 120;
+
+  /// As 3 faixas ficam entre as bermas laterais do cenário.
+  double centroDaFaixa(int faixa) {
+    final larguraFaixa = (size.x - 2 * CenarioComponent.larguraBerma) / 3;
+    return CenarioComponent.larguraBerma + larguraFaixa * faixa + larguraFaixa / 2;
+  }
 
   @override
   Future<void> onLoad() async {
     await super.onLoad();
-    vidas = config.initialLives;
-    velocidadeAtual = config.baseSpeed;
+    // Carrega todos os sprites antes de começar (evita "soluços" a meio)
+    await images.loadAll([
+      EstudanteComponent.imagem,
+      MoedaEctsComponent.imagem,
+      MoedaEctsComponent.imagemDourada,
+      'impacto.png',
+      ...spritesObstaculos.values.map((s) => s.$1),
+      ...CenarioComponent.imagensDoNivel(nivel.numero),
+    ]);
+    // Música e efeitos sonoros (Elemento 3). Se o áudio falhar (ex.: browser
+    // sem permissão para tocar), o jogo continua sem som.
+    try {
+      await AudioJogo.carregar();
+      AudioJogo.iniciarMusica();
+    } catch (e) {
+      debugPrint('Áudio indisponível: $e');
+    }
 
-    // 1. Fundo dinâmico que muda nas 3 fases e mostra a velocidade das faixas
-    _cenario = _CenarioCampusComponent(this);
-    add(_cenario);
-
-    // 2. Skin visual do estudante (mochila, cabeça, camisola)
+    add(CenarioComponent());
     _atualizarPosicaoJogador();
-    add(_jogadorSkin);
+    add(_jogador);
   }
 
   @override
   void onGameResize(Vector2 size) {
     super.onGameResize(size);
-    if (isLoaded) {
-      _atualizarPosicaoJogador();
-    }
+    if (isLoaded) _atualizarPosicaoJogador();
   }
 
   @override
@@ -66,486 +122,239 @@ class CampusRushGame extends FlameGame
     super.update(dt);
     if (jogoTerminado) return;
 
-    atualizarInvencibilidade(dt);
+    avancarTempo(dt);
 
-    // Move as linhas da pista conforme a velocidade atual
-    _deslocamentoChao = (_deslocamentoChao + velocidadeAtual * dt) % 80;
-
-    // Incrementa pontuação com base na sobrevivência e fase
-    _acumuladorTempo += dt;
-    if (_acumuladorTempo >= 0.1) {
-      pontuacao += (1 * faseAtual);
-      _acumuladorTempo = 0.0;
-      _verificarProgressaoFase();
-    }
-
-    // Gera obstáculos e moedas ECTS periodicamente (mais rápido nas fases avançadas)
     _tempoSpawn += dt;
-    // spawnRate vem da configuração remota (editável pelo Admin, requisito B8)
-    final intervaloSpawn = max(0.5, config.spawnRate - (faseAtual - 1) * 0.25);
-    if (_tempoSpawn >= intervaloSpawn) {
-      _tempoSpawn = 0.0;
+    // spawnRate (admin) ajusta todos os níveis: 1.2 = normal
+    final intervalo = max(0.3, nivel.intervaloSpawn * config.spawnRate / 1.2);
+    if (_tempoSpawn >= intervalo) {
+      _tempoSpawn = 0;
       _gerarElementoNaPista();
     }
-  }
 
-  /// Gera aleatoriamente um obstáculo ou uma moeda ECTS numa das 3 faixas
-  void _gerarElementoNaPista() {
-    if (size.x <= 0) return;
-
-    final faixaEscolhida = _random.nextInt(3);
-    final larguraFaixa = size.x / 3;
-    final posX = (larguraFaixa * faixaEscolhida) + (larguraFaixa / 2);
-
-    // 65% probabilidade de obstáculo, 35% de moeda ECTS
-    final ehMoeda = _random.nextDouble() < 0.35;
-
-    if (ehMoeda) {
-      add(_MoedaEctsComponent(
-        gameRef: this,
-        faixa: faixaEscolhida,
-        posicaoInicial: Vector2(posX, -30),
-      ));
-    } else {
-      add(_ObstaculoCampusComponent(
-        gameRef: this,
-        faixa: faixaEscolhida,
-        tipoFase: faseAtual,
-        posicaoInicial: Vector2(posX, -40),
-      ));
+    _tempoHud += dt;
+    if (_tempoHud >= 0.1) {
+      _tempoHud = 0;
+      hudTick.value++;
     }
   }
 
-  /// Controla as 3 fases de dificuldade definidas na proposta
-  void _verificarProgressaoFase() {
-    if (pontuacao >= 600 && faseAtual < 3) {
-      faseAtual = 3; // Fase 3: Anfiteatro (velocidade máxima +70%)
-      velocidadeAtual = config.baseSpeed * 1.70;
-    } else if (pontuacao >= 250 && faseAtual < 2) {
-      faseAtual = 2; // Fase 2: Corredores (+35% velocidade)
-      velocidadeAtual = config.baseSpeed * 1.35;
-    }
-  }
-
-  /// Mover com toque no ecrã
-  @override
-  void onTapDown(TapDownEvent event) {
+  /// Avança o relógio, a distância e a recuperação do tropeção.
+  /// Separado do update() para poder ser testado sem correr o motor.
+  void avancarTempo(double dt) {
     if (jogoTerminado) return;
-    final metadeEcra = size.x / 2;
-    if (event.localPosition.x < metadeEcra && _faixaAtual > 0) {
-      _faixaAtual--;
-    } else if (event.localPosition.x >= metadeEcra && _faixaAtual < 2) {
-      _faixaAtual++;
+
+    tempoRestante -= dt;
+    distanciaPercorrida += velocidadeAtual * dt / pixeisPorMetro;
+
+    // Recupera a velocidade aos poucos (de 30% até 100% em tempoRecuperacao)
+    if (fatorVelocidade < 1) {
+      fatorVelocidade = min(1.0, fatorVelocidade + (1 - fatorTropeco) * dt / tempoRecuperacao);
     }
+    if (_tempoSalto > 0) _tempoSalto = max(0.0, _tempoSalto - dt);
+    if (_tempoProtecao > 0) _tempoProtecao = max(0.0, _tempoProtecao - dt);
+
+    _jogador.aSaltar = aSaltar;
+    _jogador.aTropecar = aRecuperar;
+
+    if (distanciaPercorrida >= nivel.distancia) {
+      distanciaPercorrida = nivel.distancia;
+      _terminar(chegouATempo: true);
+    } else if (tempoRestante <= 0) {
+      tempoRestante = 0;
+      _terminar(chegouATempo: false);
+    }
+  }
+
+  // ---------- Regras ----------
+
+  /// Saltar evita os obstáculos baixos (poças, sebentas), mas não os altos.
+  bool deveTropecar(TipoObstaculo tipo) {
+    if (jogoTerminado || aRecuperar) return false;
+    return !(tipo.saltavel && aSaltar);
+  }
+
+  void registarTropeco() {
+    if (jogoTerminado || aRecuperar) return;
+    tropecos++;
+    fatorVelocidade = fatorTropeco;
+    _tempoProtecao = tempoProtecao;
+    _jogador.aTropecar = true;
+
+    // Efeito visual e som do impacto (Elemento 3). Só com o jogo a correr:
+    // nos testes unitários o jogo não está montado.
+    if (isMounted) add(Impacto(position: _jogador.position.clone()));
+    AudioJogo.tocar('colisao.wav');
+  }
+
+  /// [valor]: 1 para os créditos verdes, 5 para os dourados.
+  void apanharMoeda([int valor = 1]) {
+    if (jogoTerminado) return;
+    moedasApanhadas += valor;
+    AudioJogo.tocar('credito.wav');
+  }
+
+  void saltar() {
+    if (jogoTerminado || aSaltar || paused) return;
+    _tempoSalto = duracaoSalto;
+    _jogador.aSaltar = true;
+  }
+
+  void mudarFaixa(int direcao) {
+    if (jogoTerminado || paused) return;
+    _faixaAtual = (_faixaAtual + direcao).clamp(0, 2);
     _atualizarPosicaoJogador();
   }
 
-  /// Mover com teclas (Setas Esquerda/Direita ou A/D)
-  @override
-  KeyEventResult onKeyEvent(
-      KeyEvent event,
-      Set<LogicalKeyboardKey> keysPressed,
-      ) {
-    if (jogoTerminado) return KeyEventResult.ignored;
+  void _terminar({required bool chegouATempo}) {
+    jogoTerminado = true;
+    resultado = ResultadoCorrida(
+      nivel: nivel,
+      chegouATempo: chegouATempo,
+      tempoRestante: tempoRestante,
+      distanciaPercorrida: distanciaPercorrida,
+      moedas: moedasApanhadas,
+      tropecos: tropecos,
+      estrelas: chegouATempo ? nivel.calcularEstrelas(tempoRestante) : 0,
+      pontos: chegouATempo
+          ? nivel.calcularPontos(tempoRestante: tempoRestante, moedas: moedasApanhadas)
+          : 0,
+    );
+    hudTick.value++;
+    AudioJogo.pararMusica();
+    AudioJogo.tocar(chegouATempo ? 'credito.wav' : 'game_over.wav');
+    pauseEngine();
+    if (hasLayout) overlays.add('FimOverlay');
+    aoTerminarJogo(resultado!);
+  }
 
-    if (event is KeyDownEvent) {
-      if ((event.logicalKey == LogicalKeyboardKey.arrowLeft ||
-          event.logicalKey == LogicalKeyboardKey.keyA) &&
-          _faixaAtual > 0) {
-        _faixaAtual--;
-        _atualizarPosicaoJogador();
-        return KeyEventResult.handled;
-      } else if ((event.logicalKey == LogicalKeyboardKey.arrowRight ||
-          event.logicalKey == LogicalKeyboardKey.keyD) &&
-          _faixaAtual < 2) {
-        _faixaAtual++;
-        _atualizarPosicaoJogador();
-        return KeyEventResult.handled;
-      }
+  // ---------- Pista ----------
+
+  void _gerarElementoNaPista() {
+    if (size.x <= 0) return;
+    // Nos últimos 15 m não aparecem obstáculos: deixa ver a porta da sala
+    if (nivel.distancia - distanciaPercorrida < 15) return;
+
+    final faixa = _random.nextInt(3);
+    final x = centroDaFaixa(faixa);
+
+    // 30% moeda ECTS, 70% obstáculo de um dos tipos deste nível
+    if (_random.nextDouble() < 0.30) {
+      add(MoedaEctsComponent.aleatoria(Vector2(x, -30), _random));
+    } else {
+      final tipo = nivel.obstaculos[_random.nextInt(nivel.obstaculos.length)];
+      add(ObstaculoComponent(tipo: tipo, faixa: faixa, posicaoInicial: Vector2(x, -40)));
     }
-    return KeyEventResult.ignored;
   }
 
   void _atualizarPosicaoJogador() {
-    final larguraFaixa = size.x / 3;
-    final posX = (larguraFaixa * _faixaAtual) + (larguraFaixa / 2);
-    _jogadorSkin.position = Vector2(posX, size.y - 110);
+    _jogador.position = Vector2(centroDaFaixa(_faixaAtual), posicaoYJogador);
   }
 
-  bool get invencivel => _tempoInvencivel > 0;
+  // ---------- Controlos ----------
 
-  /// Conta o tempo de invencibilidade após uma colisão.
-  /// Separado do update() para poder ser testado sem correr o motor.
-  void atualizarInvencibilidade(double dt) {
-    if (_tempoInvencivel <= 0) return;
-    _tempoInvencivel -= dt;
-    _jogadorSkin.invencivel = _tempoInvencivel > 0;
+  /// Toque simples: metade esquerda/direita do ecrã muda de faixa.
+  /// (onTapUp e não onTapDown, para não disparar ao começar um swipe)
+  @override
+  void onTapUp(TapUpEvent event) {
+    mudarFaixa(event.localPosition.x < size.x / 2 ? -1 : 1);
   }
 
-  /// Regista dano ao colidir com obstáculo (com 1.2s de proteção para não perder várias vidas seguidas)
-  void registarDano() {
-    if (jogoTerminado || _tempoInvencivel > 0) return;
-    vidas--;
-    _tempoInvencivel = 1.2;
-    _jogadorSkin.invencivel = true;
+  @override
+  void onDragStart(DragStartEvent event) {
+    super.onDragStart(event);
+    _arrasto = Vector2.zero();
+  }
 
-    if (vidas <= 0) {
-      terminarPartida();
+  @override
+  void onDragUpdate(DragUpdateEvent event) {
+    _arrasto += event.localDelta;
+  }
+
+  /// Swipe: vertical para cima = saltar; horizontal = mudar de faixa.
+  @override
+  void onDragEnd(DragEndEvent event) {
+    super.onDragEnd(event);
+    const minimo = 30.0;
+    if (_arrasto.y.abs() > _arrasto.x.abs()) {
+      if (_arrasto.y < -minimo) saltar();
+    } else if (_arrasto.x.abs() > minimo) {
+      mudarFaixa(_arrasto.x > 0 ? 1 : -1);
     }
   }
 
-  /// Soma pontos e incrementa o contador de moedas ECTS apanhadas
-  void adicionarCreditos(int valor, {bool contarMoeda = true}) {
-    if (jogoTerminado) return;
-    pontuacao += valor;
-    if (contarMoeda) {
-      moedasApanhadas++;
+  @override
+  KeyEventResult onKeyEvent(KeyEvent event, Set<LogicalKeyboardKey> keysPressed) {
+    if (event is! KeyDownEvent || jogoTerminado) return KeyEventResult.ignored;
+    final tecla = event.logicalKey;
+
+    if (tecla == LogicalKeyboardKey.arrowLeft || tecla == LogicalKeyboardKey.keyA) {
+      mudarFaixa(-1);
+    } else if (tecla == LogicalKeyboardKey.arrowRight || tecla == LogicalKeyboardKey.keyD) {
+      mudarFaixa(1);
+    } else if (tecla == LogicalKeyboardKey.arrowUp ||
+        tecla == LogicalKeyboardKey.keyW ||
+        tecla == LogicalKeyboardKey.space) {
+      saltar();
+    } else {
+      return KeyEventResult.ignored;
     }
-    _verificarProgressaoFase();
+    return KeyEventResult.handled;
   }
+
+  // ---------- Pausa e reinício ----------
 
   void pausarJogo() {
-    // Não faz sentido pausar um jogo que já terminou ou já está em pausa
     if (jogoTerminado || paused) return;
     pauseEngine();
+    AudioJogo.pausarMusica();
     if (hasLayout) overlays.add('PausaOverlay');
   }
 
   void retomarJogo() {
     if (hasLayout) overlays.remove('PausaOverlay');
     resumeEngine();
+    AudioJogo.retomarMusica();
   }
 
-  void terminarPartida() {
-    jogoTerminado = true;
-    pauseEngine();
-    if (hasLayout) overlays.add('GameOverOverlay');
-    aoTerminarJogo(pontuacao, faseAtual);
+  /// Botão de som do HUD (a escolha fica guardada no dispositivo, B6).
+  Future<void> alternarSom() async {
+    await AudioJogo.definirSom(!AudioJogo.somAtivo);
+    hudTick.value++;
+  }
+
+  @override
+  void onRemove() {
+    AudioJogo.pararMusica();
+    super.onRemove();
   }
 
   void reiniciarPartida() {
     if (hasLayout) {
-      overlays.remove('GameOverOverlay');
+      overlays.remove('FimOverlay');
       overlays.remove('PausaOverlay');
     }
+    children.whereType<ObstaculoComponent>().toList().forEach(remove);
+    children.whereType<MoedaEctsComponent>().toList().forEach(remove);
+    children.whereType<Impacto>().toList().forEach(remove);
 
-    // Remove obstáculos e moedas que ficaram na pista da corrida anterior
-    children.whereType<_ObstaculoCampusComponent>().toList().forEach(remove);
-    children.whereType<_MoedaEctsComponent>().toList().forEach(remove);
-
-    pontuacao = 0;
+    tempoRestante = tempoTotal;
+    distanciaPercorrida = 0;
     moedasApanhadas = 0;
-    vidas = config.initialLives;
-    faseAtual = 1;
-    velocidadeAtual = config.baseSpeed;
-    _acumuladorTempo = 0.0;
-    _tempoSpawn = 0.0;
-    _tempoInvencivel = 0.0;
+    tropecos = 0;
+    fatorVelocidade = 1.0;
+    resultado = null;
+    _tempoSalto = 0;
+    _tempoProtecao = 0;
+    _tempoSpawn = 0;
     _faixaAtual = 1;
-    _jogadorSkin.invencivel = false;
+    _jogador
+      ..aSaltar = false
+      ..aTropecar = false;
     jogoTerminado = false;
     _atualizarPosicaoJogador();
+    hudTick.value++;
     resumeEngine();
-  }
-}
-
-/// Fundo dinâmico com 3 temas visuais (Pátio, Corredores, Anfiteatro) e pista animada
-class _CenarioCampusComponent extends PositionComponent {
-  final CampusRushGame gameRef;
-
-  _CenarioCampusComponent(this.gameRef);
-
-  @override
-  void render(Canvas canvas) {
-    final w = gameRef.size.x;
-    final h = gameRef.size.y;
-
-    Color corPista;
-    Color corBermas;
-    Color corLinhas;
-    String tituloFase;
-
-    switch (gameRef.faseAtual) {
-      case 2:
-        corPista = const Color(0xFF334155);
-        corBermas = const Color(0xFF0284C7);
-        corLinhas = Colors.white70;
-        tituloFase = 'FASE 2: CORREDORES (+35% VEL)';
-        break;
-      case 3:
-        corPista = const Color(0xFF4C1D95);
-        corBermas = const Color(0xFFB45309);
-        corLinhas = const Color(0xFFFBBF24);
-        tituloFase = 'FASE 3: ANFITEATRO (VEL. MÁXIMA)';
-        break;
-      default:
-        corPista = const Color(0xFF1E293B);
-        corBermas = const Color(0xFF15803D);
-        corLinhas = Colors.white38;
-        tituloFase = 'FASE 1: PÁTIO';
-    }
-
-    canvas.drawRect(Rect.fromLTWH(0, 0, w, h), Paint()..color = corPista);
-
-    const larguraBerma = 24.0;
-    canvas.drawRect(Rect.fromLTWH(0, 0, larguraBerma, h), Paint()..color = corBermas);
-    canvas.drawRect(Rect.fromLTWH(w - larguraBerma, 0, larguraBerma, h), Paint()..color = corBermas);
-
-    final paintLinha = Paint()
-      ..color = corLinhas
-      ..strokeWidth = 4;
-
-    final larguraFaixa = w / 3;
-    for (int i = 1; i <= 2; i++) {
-      final x = larguraFaixa * i;
-      for (double y = gameRef._deslocamentoChao - 80; y < h; y += 80) {
-        canvas.drawLine(Offset(x, y), Offset(x, y + 40), paintLinha);
-      }
-    }
-
-    // Barra superior de estado rápido (Vidas, Pontos e Moedas ECTS)
-    final infoPainter = TextPainter(
-      text: TextSpan(
-        text: '$tituloFase\nPts: ${gameRef.pontuacao}   |   Vidas: ${gameRef.vidas}   |   ECTS: ${gameRef.moedasApanhadas}',
-        style: TextStyle(
-          color: Colors.white.withValues(alpha: 0.9),
-          fontSize: 13,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-      textAlign: TextAlign.center,
-      textDirection: TextDirection.ltr,
-    )..layout();
-
-    infoPainter.paint(
-      canvas,
-      Offset((w - infoPainter.width) / 2, 68),
-    );
-  }
-}
-
-/// Skin visual de estudante universitário
-class _EstudanteSkinComponent extends PositionComponent {
-  bool invencivel = false;
-
-  _EstudanteSkinComponent()
-      : super(size: Vector2(54, 72), anchor: Anchor.center);
-
-  @override
-  Future<void> onLoad() async {
-    // Hitbox um pouco mais pequena que o desenho, para as colisões parecerem justas
-    add(RectangleHitbox(position: Vector2(8, 20), size: Vector2(38, 44)));
-  }
-
-  @override
-  void render(Canvas canvas) {
-    // Se acabou de sofrer dano, pisca ligeiramente (opacidade reduzida)
-    final opacidade = invencivel ? 0.45 : 1.0;
-
-    canvas.drawOval(
-      Rect.fromCenter(center: Offset(size.x / 2, size.y - 6), width: 44, height: 14),
-      Paint()..color = Colors.black.withValues(alpha: 0.35 * opacidade),
-    );
-
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(4, 24, size.x - 8, 30),
-        const Radius.circular(12),
-      ),
-      Paint()..color = const Color(0xFF0284C7).withValues(alpha: opacidade),
-    );
-
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(11, 28, size.x - 22, 28),
-        const Radius.circular(8),
-      ),
-      Paint()..color = const Color(0xFFEA580C).withValues(alpha: opacidade),
-    );
-
-    canvas.drawLine(
-      Offset(15, 36),
-      Offset(size.x - 15, 36),
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.7 * opacidade)
-        ..strokeWidth = 2,
-    );
-
-    canvas.drawCircle(
-      Offset(size.x / 2, 16),
-      13,
-      Paint()..color = const Color(0xFFFDE68A).withValues(alpha: opacidade),
-    );
-    canvas.drawArc(
-      Rect.fromCircle(center: Offset(size.x / 2, 16), radius: 13),
-      3.14,
-      3.14,
-      true,
-      Paint()..color = const Color(0xFF1E1B4B).withValues(alpha: opacidade),
-    );
-  }
-}
-
-/// Obstáculo académico que desce pela faixa e tira 1 vida ao colidir
-class _ObstaculoCampusComponent extends PositionComponent with CollisionCallbacks {
-  final CampusRushGame gameRef;
-  final int faixa;
-  final int tipoFase;
-
-  _ObstaculoCampusComponent({
-    required this.gameRef,
-    required this.faixa,
-    required this.tipoFase,
-    required Vector2 posicaoInicial,
-  }) : super(
-    position: posicaoInicial,
-    size: Vector2(64, 42),
-    anchor: Anchor.center,
-  );
-
-  @override
-  Future<void> onLoad() async {
-    // Passiva: só é verificada contra hitboxes ativas (o estudante)
-    add(RectangleHitbox(collisionType: CollisionType.passive));
-  }
-
-  @override
-  void onCollisionStart(Set<Vector2> pontos, PositionComponent other) {
-    super.onCollisionStart(pontos, other);
-    if (other is _EstudanteSkinComponent) {
-      gameRef.registarDano();
-      removeFromParent();
-    }
-  }
-
-  @override
-  void update(double dt) {
-    super.update(dt);
-    if (gameRef.jogoTerminado) return;
-
-    // Desce à velocidade atual do jogo
-    position.y += gameRef.velocidadeAtual * dt;
-
-    // Remove quando sai pela parte inferior do ecrã
-    if (position.y > gameRef.size.y + 50) {
-      removeFromParent();
-    }
-  }
-
-  @override
-  void render(Canvas canvas) {
-    if (tipoFase == 1) {
-      // Fase 1 (Pátio): Poça de água azulada
-      canvas.drawOval(
-        Rect.fromLTWH(0, 6, size.x, size.y - 12),
-        Paint()..color = const Color(0xFF38BDF8).withValues(alpha: 0.85),
-      );
-      canvas.drawOval(
-        Rect.fromLTWH(10, 12, size.x - 20, size.y - 24),
-        Paint()..color = const Color(0xFFBAE6FD).withValues(alpha: 0.6),
-      );
-    } else if (tipoFase == 2) {
-      // Fase 2 (Corredores): Sinal amarelo de piso escorregadio / balde
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(8, 0, size.x - 16, size.y),
-          const Radius.circular(6),
-        ),
-        Paint()..color = const Color(0xFFEAB308),
-      );
-      canvas.drawCircle(
-        Offset(size.x / 2, size.y / 2),
-        8,
-        Paint()..color = const Color(0xFFDC2626),
-      );
-    } else {
-      // Fase 3 (Anfiteatro): Pilha de sebentas / mochila caída a vermelho
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(4, 4, size.x - 8, size.y - 8),
-          const Radius.circular(8),
-        ),
-        Paint()..color = const Color(0xFFDC2626),
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(10, 14, size.x - 20, 6),
-        Paint()..color = Colors.white70,
-      );
-    }
-  }
-}
-
-/// Moeda dourada (Crédito ECTS) que dá +15 pontos e soma +1 moeda para a loja
-class _MoedaEctsComponent extends PositionComponent with CollisionCallbacks {
-  final CampusRushGame gameRef;
-  final int faixa;
-
-  _MoedaEctsComponent({
-    required this.gameRef,
-    required this.faixa,
-    required Vector2 posicaoInicial,
-  }) : super(
-    position: posicaoInicial,
-    size: Vector2(36, 36),
-    anchor: Anchor.center,
-  );
-
-  @override
-  Future<void> onLoad() async {
-    add(CircleHitbox(collisionType: CollisionType.passive));
-  }
-
-  @override
-  void onCollisionStart(Set<Vector2> pontos, PositionComponent other) {
-    super.onCollisionStart(pontos, other);
-    if (other is _EstudanteSkinComponent) {
-      gameRef.adicionarCreditos(15, contarMoeda: true);
-      removeFromParent();
-    }
-  }
-
-  @override
-  void update(double dt) {
-    super.update(dt);
-    if (gameRef.jogoTerminado) return;
-
-    position.y += gameRef.velocidadeAtual * dt;
-
-    if (position.y > gameRef.size.y + 50) {
-      removeFromParent();
-    }
-  }
-
-  @override
-  void render(Canvas canvas) {
-    final centro = Offset(size.x / 2, size.y / 2);
-
-    // Círculo dourado exterior
-    canvas.drawCircle(
-      centro,
-      16,
-      Paint()..color = const Color(0xFFF59E0B),
-    );
-    // Círculo interior brilhante
-    canvas.drawCircle(
-      centro,
-      12,
-      Paint()..color = const Color(0xFFFDE047),
-    );
-
-    // Símbolo da moeda ECTS
-    final tp = TextPainter(
-      text: const TextSpan(
-        text: '€',
-        style: TextStyle(
-          color: Color(0xFF92400E),
-          fontSize: 14,
-          fontWeight: FontWeight.w900,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-
-    tp.paint(canvas, Offset(centro.dx - tp.width / 2, centro.dy - tp.height / 2));
+    AudioJogo.iniciarMusica();
   }
 }

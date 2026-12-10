@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../modelos/pontuacao_modelo.dart';
 import '../servicos/pontuacao_servico.dart';
+import '../tema.dart';
 
 class EcraLeaderboard extends StatefulWidget {
   const EcraLeaderboard({super.key});
@@ -75,16 +76,16 @@ class _EcraLeaderboardState extends State<EcraLeaderboard> {
             margin: const EdgeInsets.all(16),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xFF1E293B),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFF38BDF8)),
+              color: CoresPixel.painel,
+              borderRadius: BorderRadius.circular(2),
+              border: Border.all(color: CoresPixel.ciano),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Row(
                   children: [
-                    Icon(Icons.emoji_events, color: Colors.amber, size: 28),
+                    Icon(Icons.emoji_events, color: CoresPixel.amarelo, size: 28),
                     SizedBox(width: 12),
                     Text(
                       'A Tua Posição Global:',
@@ -94,11 +95,7 @@ class _EcraLeaderboardState extends State<EcraLeaderboard> {
                 ),
                 Text(
                   _posicaoPessoal != null ? '#$_posicaoPessoal' : 'Sem registo',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF38BDF8),
-                  ),
+                  style: estiloTitulo(tamanho: 14, cor: CoresPixel.ciano),
                 ),
               ],
             ),
@@ -158,12 +155,13 @@ class _EcraLeaderboardState extends State<EcraLeaderboard> {
 
         return Card(
           color: isProprio
-              ? const Color(0xFF0284C7).withValues(alpha: 0.3)
-              : const Color(0xFF1E293B),
+              ? CoresPixel.azul.withValues(alpha: 0.3)
+              : CoresPixel.painel,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(2),
             side: BorderSide(
-              color: isProprio ? const Color(0xFF38BDF8) : Colors.transparent,
+              color: isProprio ? CoresPixel.ciano : CoresPixel.painelClaro,
+              width: 2,
             ),
           ),
           child: ListTile(
@@ -183,14 +181,10 @@ class _EcraLeaderboardState extends State<EcraLeaderboard> {
                 fontWeight: isProprio ? FontWeight.bold : FontWeight.normal,
               ),
             ),
-            subtitle: Text('Fase alcançada: ${item.levelReached}'),
+            subtitle: Text('Chegou ao nível ${item.levelReached}'),
             trailing: Text(
               '${item.score} pts',
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Colors.amberAccent,
-              ),
+              style: estiloTitulo(tamanho: 10, cor: CoresPixel.amarelo),
             ),
           ),
         );
@@ -201,13 +195,13 @@ class _EcraLeaderboardState extends State<EcraLeaderboard> {
   Color _corMedalha(int posicao) {
     switch (posicao) {
       case 1:
-        return Colors.amber;
+        return CoresPixel.amarelo;
       case 2:
         return Colors.grey.shade300;
       case 3:
         return Colors.brown.shade300;
       default:
-        return const Color(0xFF38BDF8);
+        return CoresPixel.ciano;
     }
   }
 }

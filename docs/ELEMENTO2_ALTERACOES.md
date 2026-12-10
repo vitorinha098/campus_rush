@@ -1,4 +1,103 @@
-# Elemento 2 – Revisão e alterações (4/12/2026)
+# Elemento 2 – Revisão e alterações
+
+## 000. Integração da parte do Elemento 3 (10/12/2026)
+
+O Elemento 3 partiu da versão do jogo de 17/11 (endless runner com vidas).
+O que ele fez foi integrado no jogo atual ("Corrida para a Aula"):
+
+| Do Elemento 3 | Como ficou |
+|---|---|
+| Painel de admin (dashboard com 4 indicadores, contas, bloquear, mudar perfil) | Igual (`lib/ecras/admin/`) |
+| Gestão do jogo: configuração remota `game_config/current` | Igual, mas "vidas iniciais" passou a "segundos extra em todos os níveis" (`tempoExtra`), porque já não há vidas. O jogo lê este documento (deixou de existir `config/jogo` e o `configuracao_servico.dart`) |
+| Remover pontuações suspeitas / apagar recordes | Atua na `leaderboard` e nos recordes por nível do `progresso` (se só apagasse `scores`, o total voltava na corrida seguinte) |
+| Anúncios do admin (aviso na app + ecrã `/anuncios`) | Igual, e cada anúncio também cria um pedido de **push broadcast** para o servidor de notificações (RC6 b) |
+| Áudio (`audio_jogo.dart`, música e 3 efeitos, som on/off guardado) | Ligado ao novo motor: música durante a corrida, som ao tropeçar, ao apanhar ECTS e ao chegar atrasado; botão de som no HUD |
+| Sprites: livros, cadeira, créditos (verde e dourado), impacto | Livros = obstáculo "sebentas"; cadeira = obstáculo novo (níveis 3–5); crédito dourado = vale 5 ECTS (10% das moedas); impacto = efeito ao tropeçar. Substituem a moeda e as sebentas do Elemento 2 |
+| Bloqueio da conta antes de jogar | Igual, no `ecra_jogo_contentor.dart` |
+| Security Rules | Juntas com as do Elemento 2 num só `firestore.rules` |
+| Ecrã "Sobre" | Reescrito para os níveis novos, com os créditos de todos os assets (B10) |
+| 2 testes unitários | Adaptados (validadores com `tempoExtra`; o teste do gerador antigo saiu) |
+| Obstáculos/colecionáveis/gerador/hitbox antigos | Não usados (o motor novo já tem os seus); continuam no histórico do Git |
+
+---
+
+## 00. Visual em pixel art (6/12/2026, 3.ª ronda)
+
+- **Sprites animados (B5)** em `assets/images/`, desenhados pixel a pixel pelo
+  script `ferramentas/gerar_sprites.py` (Python + Pillow). Para mudar uma
+  cor ou um desenho: editar o script e correr `python ferramentas/gerar_sprites.py`.
+  - `estudante.png`: 6 frames (4 a correr, salto, tropeção) →
+    `SpriteAnimationGroupComponent` com 3 estados.
+  - `colega.png` (2 frames a andar), `moeda.png` (4 frames a girar),
+    `poca.png`, `sebentas.png`, `sinal.png`, `carrinho.png`, `porta.png`.
+  - `chao_1..5.png` e `berma_1..5.png`: chão e laterais de cada nível
+    (calçada portuguesa e relva; linóleo e cacifos; alcatifa e cadeiras;
+    parquet e estantes; sala de exames e mesas).
+- **Tema da app** (`lib/tema.dart`): paleta `CoresPixel`, letras pixel
+  (`PressStart2P` nos títulos, `PixelifySans` no texto), cantos retos e
+  contornos. Aplicado no `MaterialApp` (`theme: temaPixel()`), por isso os
+  ecrãs dos colegas também ficam com este aspeto.
+- `pubspec.yaml`: secções `assets:` e `fonts:` novas.
+
+### Créditos dos assets (B10) – copiar para o README e para o ecrã "Sobre"
+
+| Asset | Autor | Licença |
+|---|---|---|
+| Sprites e cenários (`assets/images/`) | Criados pelo grupo com o script `ferramentas/gerar_sprites.py` (gerado com apoio de IA – Claude) | Próprios |
+| Paleta de cores "Sweetie 16" | GrafxKid (lospec.com/palette-list/sweetie-16) | Uso livre |
+| Letra "Press Start 2P" | CodeMan38 | SIL Open Font License 1.1 (`assets/fonts/OFL-PressStart2P.txt`) |
+| Letra "Pixelify Sans" | Stefie Justprince | SIL Open Font License 1.1 (`assets/fonts/OFL-PixelifySans.txt`) |
+
+---
+
+## 0. Novo design: "Corrida para a Aula" (4/12/2026, 2.ª ronda)
+
+O jogo deixou de ser um endless runner com vidas. Agora:
+
+- **5 níveis** (`lib/jogo/niveis.dart`): Pátio, Corredores, Anfiteatro,
+  Biblioteca e Dia de Exames. Cada um tem uma aula de destino, um tempo
+  limite e uma distância até à sala. A cada nível há mais velocidade, mais
+  obstáculos e tipos novos (B4).
+- **Contra o relógio**: chegar à sala antes de o tempo acabar = vitória com
+  1–3 estrelas; o tempo acaba = "Chegaste atrasado! Falta marcada."
+- **Tropeçar** abranda para 30% da velocidade e recupera em 2 s (sem vidas).
+- **Salto** (swipe para cima / seta cima / espaço): passa por cima de poças e
+  sebentas; sinais, colegas e carrinhos só se evitam mudando de faixa.
+- **Colega distraído**: obstáculo que muda de faixa sozinho (níveis 3–5).
+- **HUD em overlay Flutter** (`hud_overlay.dart`): relógio (vermelho nos
+  últimos 10 s), barra de distância, moedas, aviso de tropeção.
+- **Seleção de níveis** (`ecra_niveis.dart`, rota `/niveis`): níveis
+  desbloqueiam-se um a um; mostra estrelas, melhor resultado e saldo ECTS.
+- **Progresso no Firestore** (`progresso/{uid}`, B7): nível desbloqueado,
+  estrelas e melhor pontuação por nível, saldo `moedasEcts` (para a loja do
+  Elemento 3).
+- **Leaderboard** = soma do melhor resultado de cada nível.
+- **Pontos** de uma vitória = 100 × n.º do nível + 10 × segundos que sobraram
+  + 15 × moedas.
+- `game_config/current` passa a ter `baseSpeed`, `spawnRate` e `tempoExtra`
+  (já não há `initialLives`).
+- **Login de teste temporário** (`ecras/dev/ecra_login_teste.dart`, rota
+  `/login-teste`): sem sessão iniciada a pontuação não era gravada. Apagar
+  depois do merge com o login do Elemento 1.
+
+### Ficheiros (2.ª ronda)
+- Novos: `lib/jogo/niveis.dart`, `lib/jogo/componentes/` (estudante,
+  obstáculo, moeda, cenário – antes estavam todos no ficheiro do jogo),
+  `lib/jogo/overlays/hud_overlay.dart`, `lib/modelos/progresso_modelo.dart`,
+  `lib/ecras/ecra_niveis.dart`, `lib/ecras/dev/ecra_login_teste.dart`.
+- Reescritos: `campus_rush_game.dart`, `fim_de_jogo_overlay.dart`,
+  `ecra_jogo_contentor.dart`, `pontuacao_servico.dart`, `configuracao_jogo_modelo.dart`,
+  `pontuacao_modelo.dart`, os dois ficheiros de `test/`.
+- Alterados: `rotas.dart`, `pausa_overlay.dart`, `ecra_leaderboard.dart`,
+  `ecra_perfil.dart`, `configuracao_servico.dart`, `firestore.rules`.
+
+### Testes (RC11)
+`flutter test` → 12 testes unitários + 2 testes de widget.
+
+---
+
+## Histórico: 1.ª ronda (revisão inicial)
+
 
 ## 1. Antes de testar: configurar o Firebase para Android
 
@@ -23,7 +122,7 @@ Não é preciso mudar mais nada no código.
 | | Não é possível pausar depois do fim de jogo | B3 |
 | | `spawnRate` da configuração é usado (o admin passa a controlá-lo) | B8 |
 | | Pontuação visível no topo durante a corrida | B5 (HUD) |
-| `ecras/ecra_jogo_contentor.dart` | Lê `config/jogo` do Firestore antes de criar o jogo, com valores por defeito se não houver rede | B8, RC9 |
+| `ecras/ecra_jogo_contentor.dart` | Lê `game_config/current` do Firestore antes de criar o jogo, com valores por defeito se não houver rede | B8, RC9 |
 | | Removido o botão de teste "Simular Colisão" | — |
 | | O aviso "NOVO RECORDE" já não passa para a partida seguinte | B3 |
 | | Erro ao gravar sem rede mostra mensagem | RC9 |
@@ -65,10 +164,15 @@ FirebaseFirestore.instance.collection('pedidos_notificacao').add({
 - **Elemento 1**: o registo tem de criar `users/{uid}` com `role: 'player'` e
   `isBlocked: false` (as regras recusam outra coisa). Manter
   `scaffoldMessengerKey` no `MaterialApp` do `main.dart`.
-- **Elemento 3**: os parâmetros ficam em `config/jogo`
-  (`initialLives`, `baseSpeed`, `spawnRate`). Remover uma pontuação suspeita =
-  apagar `leaderboard/{uid}` (e as entradas em `scores`). Acrescentar as regras
-  das coleções do "O Meu Campus" no fim do `firestore.rules`.
+- **Elemento 3**: os parâmetros ficam em `game_config/current`
+  (`baseSpeed`, `spawnRate`, `tempoExtra`). Remover uma pontuação suspeita =
+  apagar `leaderboard/{uid}` (e as entradas em `scores`). O saldo de moedas
+  para a loja está em `progresso/{uid}.moedasEcts` (gastar com
+  `FieldValue.increment(-preco)`). Proposta: cada edifício dá uma melhoria
+  na corrida (Cafetaria → café dura mais; Ginásio → recupera mais depressa
+  do tropeção; Biblioteca → +5 s por nível; Residência → começa mais perto).
+  Acrescentar as regras das coleções do "O Meu Campus" no fim do
+  `firestore.rules`.
 - O histórico do perfil precisa de um índice composto (`userId` + `timestamp`).
   Na primeira execução aparece um erro na consola com um link: abrir e criar.
 
@@ -86,3 +190,6 @@ FirebaseFirestore.instance.collection('pedidos_notificacao').add({
 |---|---|---|
 | Gemini | Geração inicial do motor do jogo, overlays, perfil, leaderboard e testes | `lib/jogo/`, `lib/ecras/`, `lib/servicos/`, `test/` |
 | Claude | Revisão do código face ao enunciado; correção de bugs; colisões Flame; leaderboard por jogador; notificações (cliente e servidor); regras do Firestore; testes extra | ficheiros da tabela da secção 2 |
+| Claude | Integração da parte do Elemento 3 no jogo novo (admin, anúncios + push, áudio, sprites, regras, testes) | ver secção 000 |
+| Claude | Sprites em pixel art (script gerador), tema visual da app e integração dos sprites animados no Flame | `ferramentas/`, `assets/`, `lib/tema.dart`, `lib/jogo/componentes/` |
+| Claude | Redesenho para "Corrida para a Aula" (níveis, relógio, tropeção, salto, HUD, seleção de níveis, progresso) a partir das ideias do grupo e do docente | ficheiros da secção 0 |

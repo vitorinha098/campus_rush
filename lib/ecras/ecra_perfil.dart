@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../modelos/pontuacao_modelo.dart';
 import '../servicos/pontuacao_servico.dart';
+import '../tema.dart';
 
 class EcraPerfil extends StatefulWidget {
   const EcraPerfil({super.key});
@@ -190,30 +191,30 @@ class _EcraPerfilState extends State<EcraPerfil> {
                     children: [
                       CircleAvatar(
                         radius: 52,
-                        backgroundColor: const Color(0xFF1E293B),
+                        backgroundColor: CoresPixel.painel,
                         backgroundImage: avatarAtual != null
                             ? MemoryImage(avatarAtual)
                             : null,
                         child: avatarAtual == null
                             ? const Icon(Icons.person,
-                            size: 52, color: Colors.white70)
+                            size: 52, color: CoresPixel.textoSuave)
                             : null,
                       ),
                       FloatingActionButton.small(
                         onPressed:
                         _aAtualizarFoto ? null : _mostrarOpcoesImagem,
-                        backgroundColor: const Color(0xFF0284C7),
+                        backgroundColor: CoresPixel.azul,
                         child: _aAtualizarFoto
                             ? const SizedBox(
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: CoresPixel.texto,
                           ),
                         )
                             : const Icon(Icons.camera_alt,
-                            color: Colors.white, size: 18),
+                            color: CoresPixel.texto, size: 18),
                       ),
                     ],
                   ),
@@ -282,13 +283,15 @@ class _EcraPerfilState extends State<EcraPerfil> {
                         '${p.timestamp.day.toString().padLeft(2, '0')}/${p.timestamp.month.toString().padLeft(2, '0')}/${p.timestamp.year}';
 
                     return Card(
-                      color: const Color(0xFF1E293B),
+                      color: CoresPixel.painel,
                       child: ListTile(
                         leading: const Icon(Icons.sports_esports,
-                            color: Color(0xFF38BDF8)),
-                        title: Text('${p.score} Pontos'),
+                            color: CoresPixel.ciano),
+                        title: Text(p.concluido
+                            ? '${p.score} pts · ${'★' * p.estrelas}'
+                            : 'Chegou atrasado'),
                         subtitle: Text(
-                            'Fase ${p.levelReached} • $dataFormatada'),
+                            'Nível ${p.levelReached} • $dataFormatada'),
                       ),
                     );
                   },

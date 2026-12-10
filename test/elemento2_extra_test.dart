@@ -1,75 +1,119 @@
-import 'package:campus_rush/ecras/ecra_perfil.dart';
 import 'package:campus_rush/jogo/campus_rush_game.dart';
+import 'package:campus_rush/jogo/niveis.dart';
 import 'package:campus_rush/jogo/overlays/fim_de_jogo_overlay.dart';
 import 'package:campus_rush/modelos/configuracao_jogo_modelo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-CampusRushGame _novoJogo() => CampusRushGame(
-      config: ConfiguracaoJogoModelo(initialLives: 3, baseSpeed: 200.0, spawnRate: 1.2),
-      aoTerminarJogo: (_, __) {},
+const _config = ConfiguracaoJogoModelo(baseSpeed: 200, spawnRate: 1.2, tempoExtra: 0);
+
+/// Nível 1: 450 m em 60 s, a 200 px/s = 10 m/s.
+CampusRushGame _novoJogo({void Function(ResultadoCorrida)? aoTerminar}) => CampusRushGame(
+      config: _config,
+      nivel: nivelPorNumero(1),
+      aoTerminarJogo: aoTerminar ?? (_) {},
     );
 
+/// Testes da lógica da corrida (sem correr o motor Flame) e do ecrã de fim.
 void main() {
-  group('Testes Unitários extra (Elemento 2)', () {
-    // Teste 4: a configuração remota (B8) tem valores seguros por defeito
-    test('ConfiguracaoJogoModelo usa valores por defeito e aceita 3.0 como vidas', () {
-      final vazio = ConfiguracaoJogoModelo.fromMap({});
-      expect(vazio.initialLives, 3);
-      expect(vazio.baseSpeed, 200.0);
-      expect(vazio.spawnRate, 1.2);
-
-      final doAdmin = ConfiguracaoJogoModelo.fromMap({'initialLives': 5.0, 'baseSpeed': 250});
-      expect(doAdmin.initialLives, 5);
-      expect(doAdmin.baseSpeed, 250.0);
-    });
-
-    // Teste 5: validação do formulário de nome no perfil (RC9)
-    test('validarNomeUtilizador rejeita nomes vazios, curtos e longos', () {
-      expect(validarNomeUtilizador(''), isNotNull);
-      expect(validarNomeUtilizador('   '), isNotNull);
-      expect(validarNomeUtilizador('ab'), isNotNull);
-      expect(validarNomeUtilizador('a' * 21), isNotNull);
-      expect(validarNomeUtilizador('Vitoria'), isNull);
-    });
-
-    // Teste 6: invencibilidade - duas colisões seguidas só tiram 1 vida
-    test('Depois de uma colisão, o estudante fica invencível por instantes', () {
+  group('Corrida para a Aula', () {
+    test('O relógio desce e o estudante avança à velocidade do nível', () {
       final game = _novoJogo();
-      game.vidas = 3;
+      game.avancarTempo(1.0);
 
-      game.registarDano();
-      game.registarDano(); // ainda invencível: ignorado
+      expect(game.tempoRestante, closeTo(59.0, 0.001));
+      expect(game.distanciaPercorrida, closeTo(10.0, 0.001));
+    });
 
-      expect(game.vidas, 2);
-      expect(game.jogoTerminado, isFalse);
+    test('Tropeçar abranda para 30% e recupera a velocidade em 2 segundos', () {
+      final game = _novoJogo();
+      game.registarTropeco();
+      expect(game.velocidadeAtual, closeTo(60.0, 0.001)); // 30% de 200
+
+      game.avancarTempo(1.0);
+      expect(game.fatorVelocidade, closeTo(0.65, 0.001)); // a meio da recuperação
+
+      game.avancarTempo(1.0);
+      expect(game.fatorVelocidade, closeTo(1.0, 0.001));
+    });
+
+    test('Durante a recuperação não se tropeça duas vezes seguidas', () {
+      final game = _novoJogo();
+      game.registarTropeco();
+      game.registarTropeco();
+      expect(game.tropecos, 1);
+    });
+
+    test('A saltar evita poças e sebentas, mas não sinais nem colegas', () {
+      final game = _novoJogo();
+      expect(game.deveTropecar(TipoObstaculo.poca), isTrue); // no chão
+
+      game.saltar();
+      expect(game.deveTropecar(TipoObstaculo.poca), isFalse);
+      expect(game.deveTropecar(TipoObstaculo.sebentas), isFalse);
+      expect(game.deveTropecar(TipoObstaculo.sinal), isTrue);
+      expect(game.deveTropecar(TipoObstaculo.colega), isTrue);
+    });
+
+    test('Se o tempo acaba antes da sala, chega atrasado e não ganha pontos', () {
+      ResultadoCorrida? recebido;
+      final game = _novoJogo(aoTerminar: (r) => recebido = r);
+      game.tempoRestante = 0.5;
+
+      game.avancarTempo(1.0);
+
+      expect(game.jogoTerminado, isTrue);
+      expect(recebido!.chegouATempo, isFalse);
+      expect(recebido!.pontos, 0);
+      expect(recebido!.estrelas, 0);
+    });
+
+    test('Ao chegar à sala a tempo ganha estrelas e pontos', () {
+      ResultadoCorrida? recebido;
+      final game = _novoJogo(aoTerminar: (r) => recebido = r);
+      game.apanharMoeda();
+      game.apanharMoeda();
+      game.distanciaPercorrida = 449;
+
+      game.avancarTempo(0.5); // +5 m → 454 m ≥ 450 m
+
+      expect(recebido!.chegouATempo, isTrue);
+      expect(recebido!.estrelas, 3);
+      // 100 (nível 1) + 59.5 s × 10 + 2 moedas × 15
+      expect(recebido!.pontos, 100 + 595 + 30);
     });
   });
 
-  group('Testes de Widget (Elemento 2)', () {
-    // Teste de widget 1: ecrã de fim de jogo mostra os dados da partida
-    testWidgets('FimDeJogoOverlay mostra pontuação, moedas e aviso de recorde', (tester) async {
+  group('Testes de Widget - Fim de corrida', () {
+    testWidgets('Vitória mostra 3 estrelas, recorde e botão de próximo nível', (tester) async {
       final game = _novoJogo();
-      game.adicionarCreditos(120); // 1 moeda ECTS = +120 pts neste teste
+      game.distanciaPercorrida = 449;
+      game.avancarTempo(0.5);
 
       await tester.pumpWidget(MaterialApp(
-        home: Scaffold(body: FimDeJogoOverlay(game: game, novoRecorde: true)),
+        home: Scaffold(
+          body: FimDeJogoOverlay(game: game, novoRecorde: true, aoProximoNivel: () {}),
+        ),
       ));
 
-      expect(find.text('120 pts'), findsOneWidget);
-      expect(find.text('Moedas ECTS: +1'), findsOneWidget);
-      expect(find.text('NOVO RECORDE PESSOAL!'), findsOneWidget);
-      expect(find.text('Jogar Novamente'), findsOneWidget);
+      expect(find.text('Chegaste a tempo! 🎉'), findsOneWidget);
+      expect(find.byIcon(Icons.star), findsNWidgets(3));
+      expect(find.text('NOVO RECORDE NESTE NÍVEL!'), findsOneWidget);
+      expect(find.text('Próximo Nível'), findsOneWidget);
     });
 
-    // Teste de widget 2: sem recorde, o aviso não aparece
-    testWidgets('FimDeJogoOverlay não mostra recorde quando não foi batido', (tester) async {
+    testWidgets('Derrota mostra "Chegaste atrasado!" e permite tentar de novo', (tester) async {
+      final game = _novoJogo();
+      game.tempoRestante = 0.1;
+      game.avancarTempo(0.5);
+
       await tester.pumpWidget(MaterialApp(
-        home: Scaffold(body: FimDeJogoOverlay(game: _novoJogo())),
+        home: Scaffold(body: FimDeJogoOverlay(game: game)),
       ));
 
-      expect(find.text('NOVO RECORDE PESSOAL!'), findsNothing);
-      expect(find.text('0 pts'), findsOneWidget);
+      expect(find.text('Chegaste atrasado!'), findsOneWidget);
+      expect(find.text('Tentar de Novo'), findsOneWidget);
+      expect(find.text('Próximo Nível'), findsNothing);
     });
   });
 }

@@ -6,6 +6,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../rotas.dart';
+import '../tema.dart';
 
 /// Chave global para mostrar SnackBars fora de um BuildContext
 /// (ex.: quando chega uma push com a app aberta). Ligada no MaterialApp.
@@ -95,16 +96,16 @@ class NotificacoesServico {
   void notificarNovoRecorde(BuildContext context, int novaPontuacao) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        backgroundColor: const Color(0xFF10B981),
+        backgroundColor: CoresPixel.verde,
         behavior: SnackBarBehavior.floating,
         content: Row(
           children: [
-            const Icon(Icons.emoji_events, color: Colors.amber),
+            const Icon(Icons.emoji_events, color: CoresPixel.amarelo),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
                 'Novo Recorde Pessoal: $novaPontuacao pontos!',
-                style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+                style: const TextStyle(fontWeight: FontWeight.bold, color: CoresPixel.texto),
               ),
             ),
           ],
