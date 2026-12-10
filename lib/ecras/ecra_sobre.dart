@@ -64,13 +64,13 @@ class EcraSobre extends StatelessWidget {
           _Seccao(
             icone: Icons.stars,
             titulo: 'Níveis e estrelas',
-            texto: [
+            texto: '${[
               for (final n in niveis)
                 '${n.numero}. ${n.local} — ${n.aula} '
                     '(${n.distancia.toInt()} m em ${n.tempoLimite.toInt()} s)',
-            ].join('\n') +
-                '\n\nEstrelas pelo tempo que sobra: 3 (30% ou mais), 2 (15% ou mais), 1.\n'
-                    'Pontos = 100 × nível + 10 × segundos que sobram + 15 × ECTS.',
+            ].join('\n')}\n\n'
+                'Estrelas pelo tempo que sobra: 3 (30% ou mais), 2 (15% ou mais), 1.\n'
+                'Pontos = 100 × nível + 10 × segundos que sobram + 15 × ECTS.',
           ),
           const _Seccao(
             icone: Icons.groups,

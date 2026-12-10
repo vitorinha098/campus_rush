@@ -27,7 +27,7 @@ class EcraNiveis extends StatelessWidget {
       ),
       body: uid == null
           // Sem sessão: pode jogar o nível 1, mas o progresso não é guardado
-          ? _ListaNiveis(progresso: const ProgressoModelo(), semSessao: true)
+          ? const _ListaNiveis(progresso: ProgressoModelo(), semSessao: true)
           : StreamBuilder<ProgressoModelo>(
               stream: PontuacaoServico().streamProgresso(uid),
               builder: (context, snapshot) {

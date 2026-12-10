@@ -63,8 +63,8 @@ class ObstaculoComponent extends SpriteAnimationComponent
   }
 
   @override
-  void onCollisionStart(Set<Vector2> pontos, PositionComponent other) {
-    super.onCollisionStart(pontos, other);
+  void onCollisionStart(Set<Vector2> intersectionPoints, PositionComponent other) {
+    super.onCollisionStart(intersectionPoints, other);
     if (other is EstudanteComponent && game.deveTropecar(tipo)) {
       game.registarTropeco();
       removeFromParent();

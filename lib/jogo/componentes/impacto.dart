@@ -1,6 +1,5 @@
 // Adaptado da Explosao do exemplo "Chuva de Meteoros" (Aula 8, Moodle PROGMOB).
 import 'package:flame/components.dart';
-import 'package:flame/sprite.dart';
 import 'dart:ui' show FilterQuality;
 
 import '../campus_rush_game.dart';
