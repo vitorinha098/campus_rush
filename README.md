@@ -24,7 +24,7 @@ Estás atrasado para a aula! Em cada nível, o estudante tem de atravessar o cam
 |---|---|
 | Elemento 1 — Leonor Bento | Autenticação (login, registo, recuperação de password, logout, expulsão de contas bloqueadas), Menu principal, Definições (tema claro/escuro/sistema, música, efeitos), proteção de rotas, Providers |
 | Elemento 2 — Vitória Pinto | Motor do jogo (níveis, colisões, salto, HUD, overlays), sprites e cenários, tema visual, Perfil, Leaderboard, progresso, notificações push (app + servidor) |
-| Elemento 3 — Luís ⚠️ *(apelido)* | Painel de administração (indicadores, contas, parâmetros do jogo, pontuações suspeitas, anúncios), áudio, sprites dos créditos/livros/cadeira/impacto, ecrã Sobre, Security Rules |
+| Elemento 3 — Luís | Painel de administração (indicadores, contas, parâmetros do jogo, pontuações suspeitas, anúncios), áudio, sprites dos créditos/livros/cadeira/impacto, ecrã Sobre, Security Rules |
 
 ---
 
@@ -299,7 +299,7 @@ A IA foi usada como apoio. Todo o código foi revisto, testado e compreendido pe
 |---|---|---|---|
 | Elemento 2 | Gemini | Primeira versão do motor do jogo, overlays, perfil, leaderboard e testes | `lib/jogo/`, `lib/ecras/`, `lib/servicos/`, `test/` (versão inicial) |
 | Elemento 2 | Claude (Anthropic) | Revisão face ao enunciado e correção de bugs; colisões Flame; leaderboard por jogador; notificações (app + servidor Node); Security Rules; redesenho para níveis contra o relógio; script de sprites pixel art e tema visual (claro/escuro); integração das partes dos Elementos 1 e 3 (rotas, áudio, tema); testes; este README | `lib/jogo/`, `lib/servicos/`, `lib/ecras/`, `lib/tema.dart`, `servidor_notificacoes/`, `ferramentas/`, `firestore.rules`, `test/`, `README.md` |
-| Elemento 3 | ⚠️ Claude Code *(confirmar com o Luís)* | ⚠️ Painel de administração, áudio, sprites, Security Rules, testes | `lib/ecras/admin/`, `lib/servicos/config_servico.dart`, `lib/utils/`, `lib/jogo/audio_jogo.dart` |
-| Elemento 1 | ⚠️ *(confirmar com a Leonor)* | ⚠️ | `lib/ecras/auth/`, `lib/ecras/menu/`, `lib/providers/`, `lib/servicos/auth_servico.dart`, `test/ecra_*_test.dart` |
+| Elemento 3 | Claude Code (Anthropic) | Painel de administração, áudio, sprites, Security Rules e testes | `lib/ecras/admin/`, `lib/servicos/config_servico.dart`, `lib/utils/`, `lib/jogo/audio_jogo.dart` |
+| Elemento 1 | A indicar pela Leonor | A indicar pela Leonor | `lib/ecras/auth/`, `lib/ecras/menu/`, `lib/providers/`, `lib/servicos/auth_servico.dart`, `test/ecra_*_test.dart` |
 
 O registo detalhado das alterações do Elemento 2 está em `docs/ELEMENTO2_ALTERACOES.md`.
