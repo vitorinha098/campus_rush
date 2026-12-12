@@ -191,13 +191,13 @@ class _EcraPerfilState extends State<EcraPerfil> {
                     children: [
                       CircleAvatar(
                         radius: 52,
-                        backgroundColor: CoresPixel.painel,
+                        backgroundColor: Theme.of(context).colorScheme.surface,
                         backgroundImage: avatarAtual != null
                             ? MemoryImage(avatarAtual)
                             : null,
                         child: avatarAtual == null
-                            ? const Icon(Icons.person,
-                            size: 52, color: CoresPixel.textoSuave)
+                            ? Icon(Icons.person,
+                            size: 52, color: Theme.of(context).colorScheme.onSurface)
                             : null,
                       ),
                       FloatingActionButton.small(
@@ -283,7 +283,7 @@ class _EcraPerfilState extends State<EcraPerfil> {
                         '${p.timestamp.day.toString().padLeft(2, '0')}/${p.timestamp.month.toString().padLeft(2, '0')}/${p.timestamp.year}';
 
                     return Card(
-                      color: CoresPixel.painel,
+                      color: Theme.of(context).colorScheme.surface,
                       child: ListTile(
                         leading: const Icon(Icons.sports_esports,
                             color: CoresPixel.ciano),

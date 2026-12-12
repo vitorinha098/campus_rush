@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../modelos/configuracao_jogo_modelo.dart';
+import '../modelos/melhorias_modelo.dart';
 import 'audio_jogo.dart';
 import 'componentes/cenario.dart';
 import 'componentes/estudante.dart';
@@ -24,9 +25,9 @@ class CampusRushGame extends FlameGame
   /// Conversão entre o mundo do jogo (píxeis) e a distância mostrada (metros).
   static const double pixeisPorMetro = 20;
 
-  /// Ao tropeçar, a velocidade cai para 30% e volta a 100% em 2 segundos.
+  /// Ao tropeçar, a velocidade cai para 30% e volta a 100% em
+  /// [tempoRecuperacao] segundos (2 s, ou menos com o Ginásio).
   static const double fatorTropeco = 0.3;
-  static const double tempoRecuperacao = 2.0;
 
   /// Depois de tropeçar há 1 s em que não se volta a tropeçar.
   static const double tempoProtecao = 1.0;
@@ -38,9 +39,12 @@ class CampusRushGame extends FlameGame
   final NivelModelo nivel;
   final void Function(ResultadoCorrida resultado) aoTerminarJogo;
 
+  /// Melhorias compradas na loja "O Meu Campus".
+  final MelhoriasModelo melhorias;
+
   // ---------- Estado da corrida ----------
   double tempoRestante;
-  double distanciaPercorrida = 0;
+  double distanciaPercorrida;
   int moedasApanhadas = 0;
   int tropecos = 0;
   double fatorVelocidade = 1.0;
@@ -66,10 +70,13 @@ class CampusRushGame extends FlameGame
     required this.config,
     required this.nivel,
     required this.aoTerminarJogo,
-  }) : tempoRestante = nivel.tempoLimite + config.tempoExtra;
+    this.melhorias = const MelhoriasModelo(),
+  })  : tempoRestante = nivel.tempoLimite + config.tempoExtra + melhorias.tempoExtra,
+        distanciaPercorrida = melhorias.metrosIniciais;
 
   // ---------- Valores derivados ----------
-  double get tempoTotal => nivel.tempoLimite + config.tempoExtra;
+  double get tempoTotal => nivel.tempoLimite + config.tempoExtra + melhorias.tempoExtra;
+  double get tempoRecuperacao => melhorias.tempoRecuperacao;
   double get velocidadeBase => config.baseSpeed * nivel.multVelocidade;
   double get velocidadeAtual => velocidadeBase * fatorVelocidade;
   double get progresso => (distanciaPercorrida / nivel.distancia).clamp(0.0, 1.0);
@@ -238,7 +245,11 @@ class CampusRushGame extends FlameGame
 
     // 30% moeda ECTS, 70% obstáculo de um dos tipos deste nível
     if (_random.nextDouble() < 0.30) {
-      add(MoedaEctsComponent.aleatoria(Vector2(x, -30), _random));
+      add(MoedaEctsComponent.aleatoria(
+        Vector2(x, -30),
+        _random,
+        probabilidadeDourada: melhorias.probabilidadeDourada,
+      ));
     } else {
       final tipo = nivel.obstaculos[_random.nextInt(nivel.obstaculos.length)];
       add(ObstaculoComponent(tipo: tipo, faixa: faixa, posicaoInicial: Vector2(x, -40)));
@@ -315,12 +326,6 @@ class CampusRushGame extends FlameGame
     AudioJogo.retomarMusica();
   }
 
-  /// Botão de som do HUD (a escolha fica guardada no dispositivo, B6).
-  Future<void> alternarSom() async {
-    await AudioJogo.definirSom(!AudioJogo.somAtivo);
-    hudTick.value++;
-  }
-
   @override
   void onRemove() {
     AudioJogo.pararMusica();
@@ -337,7 +342,7 @@ class CampusRushGame extends FlameGame
     children.whereType<Impacto>().toList().forEach(remove);
 
     tempoRestante = tempoTotal;
-    distanciaPercorrida = 0;
+    distanciaPercorrida = melhorias.metrosIniciais;
     moedasApanhadas = 0;
     tropecos = 0;
     fatorVelocidade = 1.0;

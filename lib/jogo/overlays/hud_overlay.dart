@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../../providers/audio_provider.dart';
 import '../audio_jogo.dart';
 import '../campus_rush_game.dart';
 import '../../tema.dart';
@@ -43,9 +45,11 @@ class HudOverlay extends StatelessWidget {
                       tooltip: 'Pausar',
                     ),
                     const SizedBox(width: 4),
-                    // Som on/off (Elemento 3); a escolha fica guardada
+                    // Som on/off: usa o AudioProvider (Elemento 1), por isso a
+                    // escolha fica guardada e aparece igual nas Definições
                     IconButton.filled(
-                      onPressed: game.alternarSom,
+                      onPressed: () =>
+                          context.read<AudioProvider>().definirTudo(!AudioJogo.somAtivo),
                       icon: Icon(AudioJogo.somAtivo ? Icons.volume_up : Icons.volume_off),
                       tooltip: AudioJogo.somAtivo ? 'Desligar som' : 'Ligar som',
                     ),
@@ -99,7 +103,7 @@ class HudOverlay extends StatelessWidget {
                     const SizedBox(width: 6),
                     const Icon(Icons.meeting_room, size: 18),
                     const SizedBox(width: 4),
-                    Text('${metrosEmFalta}m', style: estiloTitulo(tamanho: 9)),
+                    Text('${metrosEmFalta}m', style: estiloTitulo(tamanho: 9, cor: CoresPixel.texto)),
                   ],
                 ),
                 if (game.aRecuperar)

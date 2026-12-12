@@ -15,7 +15,6 @@ class MoedaEctsComponent extends SpriteAnimationComponent
     with CollisionCallbacks, HasGameReference<CampusRushGame> {
   static const String imagem = 'credito.png';
   static const String imagemDourada = 'credito_dourado.png';
-  static const double probabilidadeDourada = 0.1;
   static const int valorNormal = 1;
   static const int valorDourado = 5;
 
@@ -24,8 +23,12 @@ class MoedaEctsComponent extends SpriteAnimationComponent
   MoedaEctsComponent({required Vector2 posicaoInicial, this.dourada = false})
       : super(position: posicaoInicial, size: Vector2.all(48), anchor: Anchor.center);
 
-  /// Cria uma moeda normal ou (10% das vezes) dourada.
-  factory MoedaEctsComponent.aleatoria(Vector2 posicao, Random random) =>
+  /// Cria uma moeda normal ou dourada (10% das vezes; mais com a Cafetaria).
+  factory MoedaEctsComponent.aleatoria(
+    Vector2 posicao,
+    Random random, {
+    double probabilidadeDourada = 0.1,
+  }) =>
       MoedaEctsComponent(
         posicaoInicial: posicao,
         dourada: random.nextDouble() < probabilidadeDourada,

@@ -1,5 +1,34 @@
 # Elemento 2 – Revisão e alterações
 
+## 00000. Loja "O Meu Campus" (11/12/2026)
+
+- `modelos/melhorias_modelo.dart`: 4 edifícios × 3 níveis (preços 20/50/100 ECTS)
+  e os efeitos na corrida (Biblioteca +3 s, Ginásio recupera mais depressa,
+  Residência começa 15 m à frente, Cafetaria +5% de créditos dourados).
+- `ecras/ecra_campus.dart` (rota `/campus`, botão no Menu): saldo e compras.
+- `PontuacaoServico.comprarMelhoria`: transação do Firestore (o saldo nunca
+  fica negativo); `progresso/{uid}.melhorias`; limites nas Security Rules.
+- O jogo recebe as melhorias no início de cada corrida.
+- +3 testes unitários.
+
+## 0000. Integração da parte do Elemento 1 (11/12/2026)
+
+- Entram: `providers/` (Auth, Audio, Theme), `servicos/auth_servico.dart`,
+  `ecras/auth/`, `ecras/menu/`, `utils/validadores.dart`, `utils/dialogos.dart`
+  e os 5 testes de widget (`test/ecra_login_test.dart`, `test/ecra_menu_test.dart`).
+- `rotas.dart`: o `redirect` da Elemento 1 (sessão + perfil) junto com todas
+  as rotas reais. `appRouter` continua global para as notificações.
+- `main.dart`: `MultiProvider` + notificações + anúncios + tema.
+- **Tema**: o `app_theme.dart` (Material azul) foi trocado pelo `temaPixel()`, que
+  agora tem versão clara e escura; o `ThemeProvider` escolhe entre elas. O
+  ecrã de jogo usa sempre o tema escuro.
+- **Áudio**: o `AudioProvider` (música e efeitos separados, nas Definições)
+  passou a controlar o `AudioJogo`; o botão de som do HUD usa o mesmo provider.
+- O jogo provisório da Elemento 1 (`ecras/jogo/`, `jogo/componentes/pista.dart`,
+  `controlos_toque.dart`, o seu `estudante.dart` e `hud_overlay.dart`) não
+  entrou: o motor do jogo é o do Elemento 2.
+- Saiu o login de teste temporário (`ecras/dev/`).
+
 ## 000. Integração da parte do Elemento 3 (10/12/2026)
 
 O Elemento 3 partiu da versão do jogo de 17/11 (endless runner com vidas).

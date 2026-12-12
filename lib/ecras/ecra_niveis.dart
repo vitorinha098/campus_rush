@@ -155,7 +155,7 @@ class _CartaoNivel extends StatelessWidget {
               border: Border.all(color: CoresPixel.fundo, width: 3),
             ),
             child: desbloqueado
-                ? Text('${nivel.numero}', style: estiloTitulo(tamanho: 16))
+                ? Text('${nivel.numero}', style: estiloTitulo(tamanho: 16, cor: CoresPixel.texto))
                 : const Icon(Icons.lock),
           ),
           title: Text(nivel.local, style: const TextStyle(fontWeight: FontWeight.bold)),

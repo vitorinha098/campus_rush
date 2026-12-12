@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../jogo/niveis.dart';
+import '../modelos/melhorias_modelo.dart';
 import '../modelos/pontuacao_modelo.dart';
 import '../modelos/progresso_modelo.dart';
 
@@ -99,6 +100,38 @@ class PontuacaoServico {
       );
     } catch (_) {}
     return true;
+  }
+
+  /// Progresso atual (lido uma vez, no início de cada corrida).
+  Future<ProgressoModelo> obterProgresso(String userId) async {
+    final doc = await _progresso.doc(userId).get();
+    return ProgressoModelo.fromMap(doc.data());
+  }
+
+  /// Loja "O Meu Campus": sobe o [edificio] um nível e desconta o preço do
+  /// saldo de ECTS. Usa uma transação para o saldo nunca ficar negativo,
+  /// mesmo que se carregue duas vezes seguidas no botão.
+  /// Devolve null se correu bem, ou a mensagem de erro a mostrar.
+  Future<String?> comprarMelhoria(String userId, Edificio edificio) async {
+    final doc = _progresso.doc(userId);
+    return _firestore.runTransaction<String?>((tx) async {
+      final atual = ProgressoModelo.fromMap((await tx.get(doc)).data());
+      final nivel = atual.melhorias.nivel(edificio);
+      final preco = Edificio.precoProximoNivel(nivel);
+
+      if (preco == null) return '${edificio.nome} já está no nível máximo.';
+      if (atual.moedasEcts < preco) return 'Faltam ${preco - atual.moedasEcts} ECTS.';
+
+      tx.set(
+        doc,
+        {
+          'moedasEcts': atual.moedasEcts - preco,
+          'melhorias': {edificio.name: nivel + 1},
+        },
+        SetOptions(merge: true),
+      );
+      return null;
+    });
   }
 
   /// Progresso do jogador em tempo real (ecrã de níveis e loja).

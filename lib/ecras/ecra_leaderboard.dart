@@ -76,7 +76,7 @@ class _EcraLeaderboardState extends State<EcraLeaderboard> {
             margin: const EdgeInsets.all(16),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: CoresPixel.painel,
+              color: Theme.of(context).colorScheme.surface,
               borderRadius: BorderRadius.circular(2),
               border: Border.all(color: CoresPixel.ciano),
             ),
@@ -95,7 +95,7 @@ class _EcraLeaderboardState extends State<EcraLeaderboard> {
                 ),
                 Text(
                   _posicaoPessoal != null ? '#$_posicaoPessoal' : 'Sem registo',
-                  style: estiloTitulo(tamanho: 14, cor: CoresPixel.ciano),
+                  style: estiloTitulo(tamanho: 14, cor: Theme.of(context).colorScheme.primary),
                 ),
               ],
             ),
@@ -156,7 +156,7 @@ class _EcraLeaderboardState extends State<EcraLeaderboard> {
         return Card(
           color: isProprio
               ? CoresPixel.azul.withValues(alpha: 0.3)
-              : CoresPixel.painel,
+              : Theme.of(context).colorScheme.surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(2),
             side: BorderSide(
@@ -184,7 +184,7 @@ class _EcraLeaderboardState extends State<EcraLeaderboard> {
             subtitle: Text('Chegou ao nível ${item.levelReached}'),
             trailing: Text(
               '${item.score} pts',
-              style: estiloTitulo(tamanho: 10, cor: CoresPixel.amarelo),
+              style: estiloTitulo(tamanho: 10, cor: Theme.of(context).colorScheme.secondary),
             ),
           ),
         );

@@ -61,6 +61,13 @@ class EcraSobre extends StatelessWidget {
                 'Dourado (raro): +${MoedaEctsComponent.valorDourado} ECTS.\n'
                 'Cada ECTS vale ${CampusRushGame.pontosPorMoeda} pontos e fica no teu saldo.',
           ),
+          const _Seccao(
+            icone: Icons.store,
+            titulo: 'O Meu Campus',
+            texto: 'Gasta os ECTS na loja para melhorar 4 edifícios (3 níveis cada):\n'
+                '📚 Biblioteca: +3 s por nível · 👟 Ginásio: recuperas mais depressa\n'
+                '🏠 Residência: começas mais perto · ☕ Cafetaria: mais créditos dourados',
+          ),
           _Seccao(
             icone: Icons.stars,
             titulo: 'Níveis e estrelas',
@@ -116,10 +123,11 @@ class _Seccao extends StatelessWidget {
     return Card(
       child: ListTile(
         leading: Icon(icone, color: CoresPixel.amarelo),
-        title: Text(titulo, style: estiloTitulo(tamanho: 10, cor: CoresPixel.ciano)),
+        title: Text(titulo,
+            style: estiloTitulo(tamanho: 10, cor: Theme.of(context).colorScheme.primary)),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 6),
-          child: Text(texto, style: const TextStyle(fontSize: 15, color: CoresPixel.texto)),
+          child: Text(texto, style: const TextStyle(fontSize: 15)),
         ),
       ),
     );

@@ -10,10 +10,11 @@ import '../jogo/overlays/fim_de_jogo_overlay.dart';
 import '../jogo/overlays/hud_overlay.dart';
 import '../jogo/overlays/pausa_overlay.dart';
 import '../modelos/configuracao_jogo_modelo.dart';
-import '../jogo/audio_jogo.dart';
+import '../modelos/melhorias_modelo.dart';
 import '../servicos/config_servico.dart';
 import '../servicos/notificacoes_servico.dart';
 import '../servicos/pontuacao_servico.dart';
+import '../tema.dart';
 
 /// Ecrã que contém o jogo Flame de um nível (rota `/jogar/:nivel`).
 class EcraJogoContentor extends StatefulWidget {
@@ -43,20 +44,24 @@ class _EcraJogoContentorState extends State<EcraJogoContentor> {
     _configFuture = _prepararJogo();
   }
 
-  /// Verifica se a conta está bloqueada (Elemento 3) e lê a configuração
-  /// remota game_config/current (B8). Devolve null se a conta estiver bloqueada.
+  /// Melhorias compradas na loja "O Meu Campus" (lidas antes de cada corrida).
+  MelhoriasModelo _melhorias = const MelhoriasModelo();
+
+  /// Verifica se a conta está bloqueada (Elemento 3), lê as melhorias da loja
+  /// e a configuração remota game_config/current (B8).
+  /// Devolve null se a conta estiver bloqueada.
   Future<ConfiguracaoJogoModelo?> _prepararJogo() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
       try {
         final doc = await FirebaseFirestore.instance.collection('users').doc(user.uid).get();
         if (doc.data()?['isBlocked'] == true) return null;
+        _melhorias = (await _pontuacaoServico.obterProgresso(user.uid)).melhorias;
       } catch (_) {
         // Sem rede: deixa jogar (as Security Rules impedem uma conta
         // bloqueada de gravar resultados).
       }
     }
-    await AudioJogo.lerPreferencia(); // para o ícone do botão de som
     return ConfigServico().lerConfiguracao();
   }
 
@@ -64,6 +69,7 @@ class _EcraJogoContentorState extends State<EcraJogoContentor> {
     return _game ??= CampusRushGame(
       config: config,
       nivel: _nivel,
+      melhorias: _melhorias,
       aoTerminarJogo: _processarFimDeJogo,
     );
   }
@@ -108,7 +114,10 @@ class _EcraJogoContentorState extends State<EcraJogoContentor> {
   Widget build(BuildContext context) {
     final temProximo = _nivel.numero < niveis.length;
 
-    return Scaffold(
+    // O jogo usa sempre o tema escuro (os sprites e o HUD foram feitos para ele)
+    return Theme(
+      data: temaPixel(),
+      child: Scaffold(
       body: FutureBuilder<ConfiguracaoJogoModelo?>(
         future: _configFuture,
         builder: (context, snapshot) {
@@ -134,6 +143,7 @@ class _EcraJogoContentorState extends State<EcraJogoContentor> {
             },
           );
         },
+      ),
       ),
     );
   }

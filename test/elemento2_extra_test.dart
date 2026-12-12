@@ -2,6 +2,7 @@ import 'package:campus_rush/jogo/campus_rush_game.dart';
 import 'package:campus_rush/jogo/niveis.dart';
 import 'package:campus_rush/jogo/overlays/fim_de_jogo_overlay.dart';
 import 'package:campus_rush/modelos/configuracao_jogo_modelo.dart';
+import 'package:campus_rush/modelos/melhorias_modelo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,6 +24,17 @@ void main() {
 
       expect(game.tempoRestante, closeTo(59.0, 0.001));
       expect(game.distanciaPercorrida, closeTo(10.0, 0.001));
+    });
+
+    test('As melhorias da loja dão tempo extra e avanço inicial', () {
+      final game = CampusRushGame(
+        config: _config,
+        nivel: nivelPorNumero(1),
+        aoTerminarJogo: (_) {},
+        melhorias: MelhoriasModelo.fromMap({'biblioteca': 1, 'residencia': 2}),
+      );
+      expect(game.tempoRestante, 63.0); // 60 s + 3 s da Biblioteca
+      expect(game.distanciaPercorrida, 30.0); // 2 × 15 m da Residência
     });
 
     test('Tropeçar abranda para 30% e recupera a velocidade em 2 segundos', () {

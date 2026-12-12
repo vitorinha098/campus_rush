@@ -29,52 +29,61 @@ const String fonteTitulo = 'PressStart2P';
 /// Letra do resto do texto (pixel, mas legível).
 const String fonteTexto = 'PixelifySans';
 
-/// Estilo para títulos curtos em pixel art.
-TextStyle estiloTitulo({double tamanho = 14, Color cor = CoresPixel.texto}) =>
+/// Estilo para títulos curtos em pixel art. Sem [cor], usa a cor do texto
+/// do tema (clara no tema escuro, escura no tema claro).
+TextStyle estiloTitulo({double tamanho = 14, Color? cor}) =>
     TextStyle(fontFamily: fonteTitulo, fontSize: tamanho, color: cor, height: 1.4);
 
 /// Cantos quase retos + contorno: dá o aspeto "pixel" aos cartões e botões.
 const _cantos = BorderRadius.all(Radius.circular(2));
 
-ThemeData temaPixel() {
-  final base = ThemeData.dark(useMaterial3: true);
+/// Tema pixel art da app. [claro] = versão de dia (fundo claro), escolhida
+/// nas Definições (Elemento 1). O ecrã de jogo usa sempre o tema escuro.
+ThemeData temaPixel({bool claro = false}) {
+  final base = claro ? ThemeData.light(useMaterial3: true) : ThemeData.dark(useMaterial3: true);
+
+  final fundo = claro ? CoresPixel.texto : CoresPixel.fundo;
+  final painel = claro ? const Color(0xFFDDE5EE) : CoresPixel.painel;
+  final borda = claro ? CoresPixel.textoSuave : CoresPixel.painelClaro;
+  final texto = claro ? CoresPixel.fundo : CoresPixel.texto;
+  final destaque = claro ? CoresPixel.azul : CoresPixel.amarelo; // títulos
+  final ligacao = claro ? CoresPixel.azul : CoresPixel.ciano; // botões de texto
 
   return base.copyWith(
-    scaffoldBackgroundColor: CoresPixel.fundo,
+    scaffoldBackgroundColor: fundo,
     colorScheme: base.colorScheme.copyWith(
-      primary: CoresPixel.azulClaro,
-      onPrimary: CoresPixel.fundo,
-      secondary: CoresPixel.amarelo,
+      primary: claro ? CoresPixel.azul : CoresPixel.azulClaro,
+      onPrimary: claro ? CoresPixel.texto : CoresPixel.fundo,
+      primaryContainer: painel,
+      onPrimaryContainer: texto,
+      secondary: claro ? CoresPixel.laranja : CoresPixel.amarelo,
       onSecondary: CoresPixel.fundo,
-      primaryContainer: CoresPixel.painel,
-      onPrimaryContainer: CoresPixel.texto,
-      surface: CoresPixel.painel,
-      onSurface: CoresPixel.texto,
+      secondaryContainer: painel,
+      onSecondaryContainer: texto,
+      surface: painel,
+      onSurface: texto,
       error: CoresPixel.vermelho,
     ),
     textTheme: base.textTheme
-        .apply(
-          fontFamily: fonteTexto,
-          bodyColor: CoresPixel.texto,
-          displayColor: CoresPixel.texto,
-        )
+        .apply(fontFamily: fonteTexto, bodyColor: texto, displayColor: texto)
         .copyWith(
-          headlineMedium: estiloTitulo(tamanho: 18),
-          titleLarge: estiloTitulo(tamanho: 14),
+          headlineMedium: estiloTitulo(tamanho: 18, cor: texto),
+          headlineSmall: estiloTitulo(tamanho: 15, cor: texto),
+          titleLarge: estiloTitulo(tamanho: 14, cor: texto),
         ),
     appBarTheme: AppBarTheme(
-      backgroundColor: CoresPixel.fundo,
-      foregroundColor: CoresPixel.texto,
+      backgroundColor: fundo,
+      foregroundColor: texto,
       centerTitle: true,
       elevation: 0,
-      titleTextStyle: estiloTitulo(tamanho: 13, cor: CoresPixel.amarelo),
+      titleTextStyle: estiloTitulo(tamanho: 13, cor: destaque),
     ),
-    cardTheme: const CardThemeData(
-      color: CoresPixel.painel,
+    cardTheme: CardThemeData(
+      color: painel,
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: _cantos,
-        side: BorderSide(color: CoresPixel.painelClaro, width: 2),
+        side: BorderSide(color: borda, width: 2),
       ),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
@@ -91,40 +100,43 @@ ThemeData temaPixel() {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: CoresPixel.azulClaro,
-        foregroundColor: CoresPixel.fundo,
         shape: const RoundedRectangleBorder(borderRadius: _cantos),
         textStyle: estiloTitulo(tamanho: 10),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: CoresPixel.azulClaro,
-        side: const BorderSide(color: CoresPixel.azulClaro, width: 2),
+        foregroundColor: ligacao,
+        side: BorderSide(color: ligacao, width: 2),
         shape: const RoundedRectangleBorder(borderRadius: _cantos),
         textStyle: estiloTitulo(tamanho: 10),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: CoresPixel.ciano,
+        foregroundColor: ligacao,
         textStyle: const TextStyle(fontFamily: fonteTexto, fontSize: 16),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        shape: const RoundedRectangleBorder(borderRadius: _cantos),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(shape: const RoundedRectangleBorder(borderRadius: _cantos)),
     ),
-    inputDecorationTheme: const InputDecorationTheme(
+    inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: CoresPixel.painel,
-      border: OutlineInputBorder(borderRadius: _cantos),
+      fillColor: painel,
+      border: const OutlineInputBorder(borderRadius: _cantos),
       enabledBorder: OutlineInputBorder(
         borderRadius: _cantos,
-        borderSide: BorderSide(color: CoresPixel.painelClaro, width: 2),
+        borderSide: BorderSide(color: borda, width: 2),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: _cantos,
-        borderSide: BorderSide(color: CoresPixel.azulClaro, width: 2),
+        borderSide: BorderSide(color: ligacao, width: 2),
       ),
     ),
     snackBarTheme: const SnackBarThemeData(
@@ -136,7 +148,7 @@ ThemeData temaPixel() {
       ),
       behavior: SnackBarBehavior.floating,
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(color: CoresPixel.ciano),
-    dividerTheme: const DividerThemeData(color: CoresPixel.painelClaro),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: ligacao),
+    dividerTheme: DividerThemeData(color: borda),
   );
 }

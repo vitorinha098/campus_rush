@@ -1,6 +1,7 @@
 import 'package:campus_rush/ecras/ecra_perfil.dart';
 import 'package:campus_rush/jogo/niveis.dart';
 import 'package:campus_rush/modelos/configuracao_jogo_modelo.dart';
+import 'package:campus_rush/modelos/melhorias_modelo.dart';
 import 'package:campus_rush/modelos/pontuacao_modelo.dart';
 import 'package:campus_rush/modelos/progresso_modelo.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -57,6 +58,35 @@ void main() {
       expect(progresso.estaDesbloqueado(3), isTrue);
       expect(progresso.estaDesbloqueado(4), isFalse);
       expect(progresso.melhorDoNivel(5), 0);
+    });
+  });
+
+  group('Loja "O Meu Campus"', () {
+    test('Só compra se tiver ECTS suficientes e não passar do nível máximo', () {
+      const nada = MelhoriasModelo();
+      expect(nada.podeComprar(Edificio.biblioteca, 19), isFalse); // custa 20
+      expect(nada.podeComprar(Edificio.biblioteca, 20), isTrue);
+
+      final maximo = MelhoriasModelo.fromMap({'ginasio': 3});
+      expect(maximo.podeComprar(Edificio.ginasio, 9999), isFalse);
+      expect(Edificio.precoProximoNivel(3), isNull);
+
+      // Valores estragados no Firestore ficam dentro dos limites
+      expect(MelhoriasModelo.fromMap({'residencia': 99}).nivel(Edificio.residencia), 3);
+    });
+
+    test('Cada edifício muda a corrida', () {
+      final m = MelhoriasModelo.fromMap(
+          {'biblioteca': 2, 'ginasio': 1, 'residencia': 3, 'cafetaria': 1});
+      expect(m.tempoExtra, 6.0);
+      expect(m.tempoRecuperacao, closeTo(1.6, 0.001));
+      expect(m.metrosIniciais, 45.0);
+      expect(m.probabilidadeDourada, closeTo(0.15, 0.001));
+
+      // Sem melhorias, a corrida fica igual à original
+      const nada = MelhoriasModelo();
+      expect(nada.tempoExtra, 0);
+      expect(nada.tempoRecuperacao, 2.0);
     });
   });
 

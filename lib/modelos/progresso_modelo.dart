@@ -4,18 +4,25 @@
 /// {
 ///   desbloqueado: 3,                 // nível mais alto que pode jogar
 ///   moedasEcts: 120,                 // saldo para a loja "O Meu Campus" (Elem. 3)
-///   niveis: { "1": {estrelas: 3, melhor: 830}, "2": {...} }
+///   niveis: { "1": {estrelas: 3, melhor: 830}, "2": {...} },
+///   melhorias: { biblioteca: 1, ginasio: 0, residencia: 2, cafetaria: 0 }
 /// }
 /// ```
+library;
+
+import 'melhorias_modelo.dart';
+
 class ProgressoModelo {
   final int desbloqueado;
   final int moedasEcts;
   final Map<int, ResultadoNivel> niveis;
+  final MelhoriasModelo melhorias;
 
   const ProgressoModelo({
     this.desbloqueado = 1,
     this.moedasEcts = 0,
     this.niveis = const {},
+    this.melhorias = const MelhoriasModelo(),
   });
 
   /// Soma do melhor resultado de cada nível: é o valor da leaderboard.
@@ -40,6 +47,7 @@ class ProgressoModelo {
           if (int.tryParse(e.key) != null)
             int.parse(e.key): ResultadoNivel.fromMap(e.value as Map<String, dynamic>),
       },
+      melhorias: MelhoriasModelo.fromMap(map['melhorias'] as Map<String, dynamic>?),
     );
   }
 }
