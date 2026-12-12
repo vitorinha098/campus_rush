@@ -3,8 +3,6 @@
 Projeto da UC **Programação para Mobilidade (PROGMOB) 2026** — Vertente B (Jogo).
 Flutter + Flame + Firebase.
 
-> ⚠️ **Antes de entregar:** completar as partes marcadas com ⚠️ (apelidos, screenshots, contas de teste e registo de IA).
-
 ---
 
 ## 1. O tema
@@ -24,23 +22,23 @@ Estás atrasado para a aula! Em cada nível, o estudante tem de atravessar o cam
 
 | Elemento | Responsabilidades |
 |---|---|
-| Elemento 1 — Leonor ⚠️ *(apelido)* | Autenticação (login, registo, recuperação de password, logout, expulsão de contas bloqueadas), Menu principal, Definições (tema claro/escuro/sistema, música, efeitos), proteção de rotas, Providers |
+| Elemento 1 — Leonor Bento | Autenticação (login, registo, recuperação de password, logout, expulsão de contas bloqueadas), Menu principal, Definições (tema claro/escuro/sistema, música, efeitos), proteção de rotas, Providers |
 | Elemento 2 — Vitória Pinto | Motor do jogo (níveis, colisões, salto, HUD, overlays), sprites e cenários, tema visual, Perfil, Leaderboard, progresso, notificações push (app + servidor) |
-| Elemento 3 — Luís *(apelido)* | Painel de administração (indicadores, contas, parâmetros do jogo, pontuações suspeitas, anúncios), áudio, sprites dos créditos/livros/cadeira/impacto, ecrã Sobre, Security Rules |
+| Elemento 3 — Luís ⚠️ *(apelido)* | Painel de administração (indicadores, contas, parâmetros do jogo, pontuações suspeitas, anúncios), áudio, sprites dos créditos/livros/cadeira/impacto, ecrã Sobre, Security Rules |
 
 ---
 
 ## 2. Screenshots
 
-> ⚠️ Tirar com `flutter run` e guardar em `docs/screenshots/`.
+As imagens estão em `docs/screenshots/`.
 
-| Níveis | Jogo (Pátio) | Jogo (Anfiteatro) | Fim de corrida |
-|---|---|---|---|
-| ![](docs/screenshots/niveis.png) | ![](docs/screenshots/jogo_1.png) | ![](docs/screenshots/jogo_3.png) | ![](docs/screenshots/fim.png) |
+| Escolha de nível | Fim de corrida | Loja "O Meu Campus" |
+|---|---|---|
+| ![Níveis](docs/screenshots/niveis.png) | ![Fim de corrida](docs/screenshots/fim.png) | ![Loja](docs/screenshots/loja.png) |
 
-| Leaderboard | Perfil | Admin — Dashboard | Admin — Jogo |
-|---|---|---|---|
-| ![](docs/screenshots/leaderboard.png) | ![](docs/screenshots/perfil.png) | ![](docs/screenshots/admin_dashboard.png) | ![](docs/screenshots/admin_jogo.png) |
+| Leaderboard | Admin — Dashboard e contas | Admin — Gestão do jogo |
+|---|---|---|
+| ![Leaderboard](docs/screenshots/leaderboard.png) | ![Admin dashboard](docs/screenshots/admin_dashboard.png) | ![Admin jogo](docs/screenshots/admin_jogo.png) |
 
 ---
 
@@ -64,10 +62,13 @@ flutter run -d chrome  # Web
 1. Criar um projeto em <https://console.firebase.google.com>.
 2. **Authentication → Sign-in method →** ativar **Email/Password**.
 3. **Firestore Database →** criar a base de dados.
-4. Ligar a app ao projeto. Isto gera o `lib/firebase_options.dart`:
+4. Ligar a app ao projeto. Isto gera o `lib/firebase_options.dart`. É preciso ter a Firebase CLI instalada e a sessão iniciada:
    ```bash
+   npm install -g firebase-tools
+   firebase login
    dart pub global activate flutterfire_cli
-   flutterfire configure --project=<id-do-projeto>   # escolher android e web
+   dart pub global run flutterfire_cli:flutterfire configure --project=<id-do-projeto>
+   # escolher as plataformas android e web
    ```
 5. Publicar as regras de segurança:
    ```bash
@@ -96,17 +97,20 @@ O servidor fica à escuta da coleção `pedidos_notificacao` e envia cada pedido
 flutter build apk --release
 # → build/app/outputs/flutter-apk/app-release.apk
 ```
+O build precisa do **NDK 28.2.13676358**. Se o Gradle não o conseguir instalar sozinho: Android Studio → Settings → Android SDK → SDK Tools → *Show Package Details* → NDK (Side by side) → 28.2.13676358.
+
+O projeto não tem suporte para desktop: corre num emulador ou telemóvel Android, ou com `-d chrome`.
 
 ---
 
 ## 4. Contas de teste
 
-> ⚠️ Criar estas contas e jogar alguns níveis com cada uma antes de entregar, para os docentes encontrarem dados já carregados.
-
 | Perfil | Email | Password | Dados de exemplo |
 |---|---|---|---|
-| Jogador | ⚠️ `jogador@campusrush.pt` | ⚠️ | Níveis 1–3 concluídos, na leaderboard, com saldo ECTS |
-| Administrador | ⚠️ `admin@campusrush.pt` | ⚠️ | Acesso a `/admin/dashboard` e `/admin/jogo`; 1 anúncio enviado |
+| Jogador | `jogador@campusrush.pt` | `Jogador098` | Níveis 1–3 concluídos, na leaderboard, saldo ECTS e melhorias compradas na loja |
+| Administrador | `admin@campusrush.pt` | `Admin098` | Acesso ao painel (Menu → Administração; ⚙️ → Gestão do jogo); anúncio "Bem-vindos ao Campus Rush!" enviado |
+
+Para criar outro administrador: com a conta de admin, abrir *Administração* e carregar no escudo ao lado da conta. Em alternativa, mudar o campo `role` para `"admin"` em `users/{uid}`, na consola do Firebase.
 
 ---
 
@@ -227,7 +231,7 @@ O `AuthServico` (Firebase) é injetado no `AuthProvider` através do `Provider`,
 | RC9 | Robustez | Formulários validados (login, registo, recuperação, editar nome, parâmetros do admin, anúncios); erros do Firebase traduzidos (ex.: "Sem ligação à internet."); estados de carregamento, vazio e erro em todas as listas; sem rede: a configuração usa valores por defeito, mostra-se uma mensagem ao gravar resultados e a leaderboard mantém o último estado |
 | RC10 | Recurso nativo | Câmara/galeria para a foto de perfil: `ecras/ecra_perfil.dart` (`image_picker`) |
 | RC11 | Testes | **17 testes unitários + 7 de widget** em `test/` (ver secção 9) |
-| RC12 | Repositório | Commits dos 3 elementos nos branches `feature/elemento-1/2/3`; segredos fora do repositório (`.gitignore`: `service-account*.json`) |
+| RC12 | Repositório | Cada elemento trabalhou no seu branch (`feature/elemento-1`, `-2`, `-3`). As três partes foram juntas no branch `integracao` e depois na `main`. Segredos fora do repositório (`.gitignore`: `service-account*.json`) |
 
 ### Vertente B — Jogo
 
