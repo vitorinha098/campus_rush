@@ -1,0 +1,150 @@
+rules_version = '2';
+
+// Campus Rush — Firestore Security Rules (RC3: permissões aplicadas no servidor)
+// Junção das regras do Elemento 3 (users, game_config, anúncios) com as do
+// Elemento 2 (scores, leaderboard, progresso, pedidos de notificação).
+//
+// Publicar: firebase deploy --only firestore:rules
+// (ou Firebase Console → Firestore Database → Regras → colar → Publicar)
+// O servidor de notificações usa o Admin SDK, que ignora estas regras.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Funções auxiliares ----------
+    function autenticado() {
+      return request.auth != null;
+    }
+
+    function temDocumento() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function dadosUtilizador() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // .get(campo, valorPorDefeito) evita erros em contas sem esse campo
+    function eAdmin() {
+      return autenticado()
+        && temDocumento()
+        && dadosUtilizador().get('role', 'player') == 'admin'
+        && dadosUtilizador().get('isBlocked', false) != true;
+    }
+
+    // Contas bloqueadas pelo admin (RC4) deixam de poder gravar resultados
+    function naoBloqueado() {
+      return autenticado()
+        && (!temDocumento() || dadosUtilizador().get('isBlocked', false) != true);
+    }
+
+    // Impede pontuações forjadas: só a própria, valores dentro de limites
+    function pontuacaoValida(d) {
+      return d.userId == request.auth.uid
+        && d.score is int && d.score >= 0 && d.score <= 100000
+        && d.levelReached is int && d.levelReached >= 1 && d.levelReached <= 5;
+    }
+
+    // ---------- Utilizadores ----------
+    match /users/{uid} {
+      // Qualquer utilizador autenticado pode ler perfis (leaderboard / avatar)
+      allow read: if autenticado();
+
+      // Registo: só cria o próprio documento e nunca se pode criar como
+      // admin nem bloqueado
+      allow create: if autenticado()
+        && request.auth.uid == uid
+        && request.resource.data.get('role', 'player') == 'player'
+        && request.resource.data.get('isBlocked', false) == false;
+
+      // O próprio pode editar o perfil (nome, foto, token FCM), mas NUNCA o
+      // role nem o bloqueio
+      allow update: if autenticado()
+        && request.auth.uid == uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isBlocked']);
+
+      // Admin pode bloquear/desbloquear e mudar o perfil de OUTRAS contas
+      allow update: if eAdmin()
+        && request.auth.uid != uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isBlocked', 'role'])
+        && request.resource.data.get('role', 'player') in ['player', 'admin'];
+
+      allow delete: if false;
+    }
+
+    // ---------- Histórico de corridas ----------
+    match /scores/{scoreId} {
+      allow read: if autenticado();
+      allow create: if naoBloqueado() && pontuacaoValida(request.resource.data);
+      allow update: if false;          // pontuações são imutáveis
+      allow delete: if eAdmin();       // apagar recordes
+    }
+
+    // ---------- Leaderboard (total de cada jogador) ----------
+    match /leaderboard/{uid} {
+      allow read: if autenticado();
+      // Só a própria entrada, e só se o total SUBIR
+      allow create: if naoBloqueado() && request.auth.uid == uid
+        && pontuacaoValida(request.resource.data);
+      allow update: if naoBloqueado() && request.auth.uid == uid
+        && pontuacaoValida(request.resource.data)
+        && request.resource.data.score > resource.data.score;
+      allow delete: if eAdmin();       // B8: remover pontuações suspeitas
+    }
+
+    // ---------- Progresso nos níveis (B7) ----------
+    match /progresso/{uid} {
+      allow read: if autenticado() && (request.auth.uid == uid || eAdmin());
+      allow write: if naoBloqueado() && request.auth.uid == uid
+        && request.resource.data.get('desbloqueado', 1) is int
+        && request.resource.data.get('desbloqueado', 1) <= 5
+        && request.resource.data.get('moedasEcts', 0) >= 0
+        // Loja "O Meu Campus": cada edifício entre 0 e 3
+        && request.resource.data.get('melhorias', {}).get('biblioteca', 0) <= 3
+        && request.resource.data.get('melhorias', {}).get('ginasio', 0) <= 3
+        && request.resource.data.get('melhorias', {}).get('residencia', 0) <= 3
+        && request.resource.data.get('melhorias', {}).get('cafetaria', 0) <= 3;
+      // Admin: apagar os recordes por nível de um jogador (pontuação suspeita)
+      allow update: if eAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['niveis']);
+    }
+
+    // ---------- Configuração do jogo (B8) ----------
+    match /game_config/{docId} {
+      allow read: if autenticado();
+      allow write: if eAdmin()
+        && request.resource.data.baseSpeed is number
+        && request.resource.data.baseSpeed >= 100
+        && request.resource.data.baseSpeed <= 600
+        && request.resource.data.spawnRate is number
+        && request.resource.data.spawnRate >= 0.4
+        && request.resource.data.spawnRate <= 3.0
+        && request.resource.data.tempoExtra is number
+        && request.resource.data.tempoExtra >= 0
+        && request.resource.data.tempoExtra <= 60;
+    }
+
+    // ---------- Anúncios do administrador ----------
+    match /anuncios/{anuncioId} {
+      allow read: if autenticado();
+      allow create, update, delete: if eAdmin();
+    }
+
+    // ---------- Pedidos de notificação push (RC6 / B9) ----------
+    match /pedidos_notificacao/{id} {
+      // Admin: envia para todos (broadcast) ou para um grupo (por role)
+      // Jogador: só o pedido automático "foste ultrapassado", em nome próprio
+      allow create: if (eAdmin() && request.resource.data.tipo in ['broadcast', 'grupo'])
+        || (naoBloqueado()
+            && request.resource.data.tipo == 'recorde_ultrapassado'
+            && request.resource.data.criadoPor == request.auth.uid
+            && request.resource.data.estado == 'pendente');
+      allow read, update, delete: if eAdmin();
+    }
+
+    // Tudo o resto fechado
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
